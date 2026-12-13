@@ -58,6 +58,7 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.tv.material)
+    implementation(libs.androidx.webkit)
     implementation(libs.hilt.android)
 
     ksp(libs.hilt.compiler)
