@@ -19,6 +19,7 @@ import rs.bonge.tvbrowser.design.components.ControlsBar
 import rs.bonge.tvbrowser.design.components.Notice
 import rs.bonge.tvbrowser.design.components.ProgressLine
 import rs.bonge.tvbrowser.design.components.TvIconButton
+import rs.bonge.tvbrowser.design.components.focusWhenShown
 import rs.bonge.tvbrowser.design.components.inert
 import rs.bonge.tvbrowser.design.components.tryFocus
 import rs.bonge.tvbrowser.sites.Site
@@ -137,7 +138,7 @@ private fun Controls(
         BarButton(R.drawable.ic_history, R.string.history) { onEvent(BrowsingEvent.History) }
         BarButton(R.drawable.ic_settings, R.string.settings) { onEvent(BrowsingEvent.Settings) }
     }
-    LaunchedEffect(Unit) { address.tryFocus() }
+    LaunchedEffect(Unit) { address.focusWhenShown() }
 }
 
 @Composable

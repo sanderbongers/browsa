@@ -3,7 +3,6 @@ package rs.bonge.tvbrowser.design.components
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -44,7 +43,7 @@ fun TvButton(
     @DrawableRes icon: Int? = null,
     enabled: Boolean = true,
 ) {
-    val source = remember { MutableInteractionSource() }
+    val source = rememberInteractionSource()
     ButtonFace(
         label,
         lookOf(source, enabled),
@@ -91,7 +90,7 @@ fun TvIconButton(
     raised: Boolean = true,
     enabled: Boolean = true,
 ) {
-    val source = remember { MutableInteractionSource() }
+    val source = rememberInteractionSource()
     IconButtonFace(
         icon,
         label,

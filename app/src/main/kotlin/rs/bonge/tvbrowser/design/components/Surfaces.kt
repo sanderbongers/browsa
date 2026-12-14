@@ -40,8 +40,7 @@ import rs.bonge.tvbrowser.design.Space
 import rs.bonge.tvbrowser.design.Type
 
 /** The material of SPEC 6.7. Until task 2.5 decides on the blur, it is the solid fallback. */
-fun Modifier.material(shape: Shape): Modifier =
-    clip(shape).background(Palette.Surface.copy(alpha = Material.FALLBACK_ALPHA))
+fun Modifier.material(shape: Shape): Modifier = clip(shape).background(Palette.Surface.copy(alpha = Material.ALPHA))
 
 /**
  * The address and search overlay: the field with the voice button to its right, and the suggestions or the listening

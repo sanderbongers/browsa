@@ -2,7 +2,9 @@ package rs.bonge.tvbrowser.design.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -23,6 +26,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import rs.bonge.tvbrowser.design.Motion
 
 /** How a component is drawn. Live components derive it from focus, the catalogue sets it. */
@@ -93,6 +98,41 @@ fun FocusRequester.tryFocus(): Boolean =
     } catch (_: IllegalStateException) {
         false
     }
+
+/**
+ * Moves focus to this requester's element once it is shown. On a screen's first frame the element may not be laid out
+ * yet, so this tries again on each of the next [frames] frames.
+ */
+suspend fun FocusRequester.focusWhenShown(frames: Int = 10): Boolean {
+    repeat(frames) {
+        if (tryFocus()) return true
+        withFrameNanos { }
+    }
+    return tryFocus()
+}
+
+/**
+ * The interaction source for a component's own look. It replays what happened before the look started listening:
+ * Compose can give focus on the first frame, as to the only button of a dialog, and a plain source would lose that, so
+ * the focused component would look at rest.
+ */
+@Composable
+fun rememberInteractionSource(): MutableInteractionSource = remember { ReplayingInteractionSource() }
+
+private class ReplayingInteractionSource : MutableInteractionSource {
+    override val interactions =
+        MutableSharedFlow<Interaction>(
+            replay = REPLAYED,
+            extraBufferCapacity = REPLAYED,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+
+    override suspend fun emit(interaction: Interaction) = interactions.emit(interaction)
+
+    override fun tryEmit(interaction: Interaction) = interactions.tryEmit(interaction)
+}
+
+private const val REPLAYED = 16
 
 /**
  * Returns focus to where a panel or dialog came from when it closes: [open] is what is open, or null, and [onClose]

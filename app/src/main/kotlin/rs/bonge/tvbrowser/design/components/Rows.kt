@@ -3,7 +3,6 @@ package rs.bonge.tvbrowser.design.components
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,7 +64,7 @@ fun TvRow(
     leading: (@Composable (Look) -> Unit)? = null,
     trailing: (@Composable (Look) -> Unit)? = null,
 ) {
-    val source = remember { MutableInteractionSource() }
+    val source = rememberInteractionSource()
     RowFace(
         title,
         lookOf(source, enabled),

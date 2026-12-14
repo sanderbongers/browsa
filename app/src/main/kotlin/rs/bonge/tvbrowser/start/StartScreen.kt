@@ -2,7 +2,6 @@ package rs.bonge.tvbrowser.start
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,8 +59,10 @@ import rs.bonge.tvbrowser.design.components.TvButton
 import rs.bonge.tvbrowser.design.components.TvIconButton
 import rs.bonge.tvbrowser.design.components.TvRow
 import rs.bonge.tvbrowser.design.components.TvTextField
+import rs.bonge.tvbrowser.design.components.focusWhenShown
 import rs.bonge.tvbrowser.design.components.inert
 import rs.bonge.tvbrowser.design.components.lookOf
+import rs.bonge.tvbrowser.design.components.rememberInteractionSource
 import rs.bonge.tvbrowser.design.components.tryFocus
 import rs.bonge.tvbrowser.sites.Site
 import rs.bonge.tvbrowser.sites.iconPainter
@@ -166,7 +169,7 @@ fun StartScreen(
         }
         if (renaming != null) RenameDialog(renaming, state.bookmarks[renaming], onEvent)
     }
-    LaunchedEffect(Unit) { search.tryFocus() }
+    LaunchedEffect(Unit) { search.focusWhenShown() }
     // A removed bookmark's tile is gone, so focus goes to the search field.
     val back = { bookmark: Int -> if (tileFocus[bookmark]?.tryFocus() != true) search.tryFocus() }
     ReturnFocus(actions) { back(it) }
@@ -185,7 +188,7 @@ private fun TopRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The field looks like one, but Select opens the address overlay, where typing happens (SPEC 5.4).
-        val source = remember { MutableInteractionSource() }
+        val source = rememberInteractionSource()
         FieldFace(
             text = "",
             placeholder = stringResource(R.string.search_hint),
@@ -232,17 +235,11 @@ private fun Tiles(
                 "${site.url} $n"
             }
         }
-    val first = if (state.continueWith != null) 1 else 0
+    val lifted = remember { BringIntoViewRequester() }
     LaunchedEffect(moving) {
         if (moving == null) return@LaunchedEffect
-        val item = moving + first
-        val layout = list.layoutInfo
-        val shown =
-            layout.visibleItemsInfo.any {
-                it.index == item && it.offset >= 0 && it.offset + it.size <= layout.viewportEndOffset
-            }
-        if (!shown) list.animateScrollToItem((item - 1).coerceAtLeast(0))
-        focusFor(moving).tryFocus()
+        focusFor(moving).focusWhenShown()
+        lifted.bringIntoView()
     }
     LazyRow(
         Modifier.onPreviewKeyEvent {
@@ -282,7 +279,8 @@ private fun Tiles(
                 modifier =
                     Modifier
                         .onGloballyPositioned { onBounds(index, it.boundsInRoot()) }
-                        .focusRequester(focusFor(index)),
+                        .focusRequester(focusFor(index))
+                        .then(if (index == moving) Modifier.bringIntoViewRequester(lifted) else Modifier),
                 lifted = index == moving,
             )
         }
@@ -325,7 +323,7 @@ private fun BookmarkActions(
             icon = painterResource(R.drawable.ic_delete),
         )
     }
-    LaunchedEffect(bookmark) { first.tryFocus() }
+    LaunchedEffect(bookmark) { first.focusWhenShown() }
 }
 
 /** Rename: the title in a field with the keyboard open (SPEC 5.6). */
@@ -360,7 +358,7 @@ private fun RenameDialog(
                 TvButton(stringResource(R.string.save), save)
             }
         }
-        LaunchedEffect(Unit) { field.tryFocus() }
+        LaunchedEffect(Unit) { field.focusWhenShown() }
     }
 }
 

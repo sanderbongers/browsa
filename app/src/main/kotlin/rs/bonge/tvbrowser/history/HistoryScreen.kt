@@ -36,6 +36,7 @@ import rs.bonge.tvbrowser.design.components.RowSize
 import rs.bonge.tvbrowser.design.components.ScreenTitle
 import rs.bonge.tvbrowser.design.components.TvButton
 import rs.bonge.tvbrowser.design.components.TvRow
+import rs.bonge.tvbrowser.design.components.focusWhenShown
 import rs.bonge.tvbrowser.design.components.inert
 import rs.bonge.tvbrowser.design.components.tryFocus
 import rs.bonge.tvbrowser.sites.Site
@@ -119,7 +120,7 @@ fun HistoryScreen(
         }
         if (state.confirmClear) ClearDialog(onEvent)
     }
-    LaunchedEffect(Unit) { if (!empty) first.tryFocus() }
+    LaunchedEffect(Unit) { if (!empty) first.focusWhenShown() }
     ReturnFocus(state.removing) { if (rowFocus[it]?.tryFocus() != true) first.tryFocus() }
     ReturnFocus(state.confirmClear.takeIf { it }) { clear.tryFocus() }
 }
@@ -180,7 +181,7 @@ private fun RemovePanel(
             icon = painterResource(R.drawable.ic_delete),
         )
     }
-    LaunchedEffect(visit) { remove.tryFocus() }
+    LaunchedEffect(visit) { remove.focusWhenShown() }
 }
 
 @Composable
@@ -198,5 +199,5 @@ private fun ClearDialog(onEvent: (HistoryEvent) -> Unit) {
         }
     }
     // Cancel takes focus, so a stray Select does not wipe history.
-    LaunchedEffect(Unit) { cancel.tryFocus() }
+    LaunchedEffect(Unit) { cancel.focusWhenShown() }
 }

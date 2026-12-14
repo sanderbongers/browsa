@@ -28,12 +28,9 @@ object CursorStyle {
     const val IDLE_MILLIS = 5_000L
 }
 
-/** The material of SPEC 6.7: a still, blurred capture of the page under the surface colour. */
+/** The material of SPEC 6.7: the surface colour at 92% over the page, without blur. */
 object Material {
-    const val CAPTURE_SCALE = 0.25f
-    val Blur = 40.dp
-    const val SURFACE_ALPHA = 0.72f
-    const val FALLBACK_ALPHA = 0.92f
+    const val ALPHA = 0.92f
 }
 
 /** The motion of SPEC 6.8. Callers make changes instant when the system's animation scale is 0. */

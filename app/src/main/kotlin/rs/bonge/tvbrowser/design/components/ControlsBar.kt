@@ -2,7 +2,6 @@ package rs.bonge.tvbrowser.design.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,7 +61,7 @@ fun BarAddress(
     modifier: Modifier = Modifier,
     tintIcon: Boolean = false,
 ) {
-    val source = remember { MutableInteractionSource() }
+    val source = rememberInteractionSource()
     BarAddressFace(
         icon,
         title,

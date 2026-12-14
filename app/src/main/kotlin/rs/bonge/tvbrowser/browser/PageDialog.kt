@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.DpSize
 import rs.bonge.tvbrowser.R
@@ -26,6 +27,7 @@ import rs.bonge.tvbrowser.design.Space
 import rs.bonge.tvbrowser.design.components.DialogPanel
 import rs.bonge.tvbrowser.design.components.TvButton
 import rs.bonge.tvbrowser.design.components.TvTextField
+import rs.bonge.tvbrowser.design.components.focusWhenShown
 import rs.bonge.tvbrowser.design.components.tryFocus
 
 /** A dialog a page asked for. Its title is the site's domain, so a page cannot pose as the app (SPEC 5.10). */
@@ -69,6 +71,7 @@ private fun DialogContent(
     onEvent: (BrowsingEvent) -> Unit,
 ) {
     val first = remember { FocusRequester() }
+    val password = remember { FocusRequester() }
     val fieldSize = DpSize(Size.DialogWidth - Space.S48, Size.DialogFieldHeight)
     val fields: List<TextFieldState> =
         when (dialog) {
@@ -102,16 +105,31 @@ private fun DialogContent(
                                     stringResource(R.string.user_name),
                                     fieldSize,
                                     Modifier.focusRequester(first),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                    onKeyboardAction = { password.tryFocus() },
                                 )
                                 TvTextField(
                                     it[1],
                                     stringResource(R.string.password),
                                     fieldSize,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                    Modifier.focusRequester(password),
+                                    keyboardOptions =
+                                        KeyboardOptions(
+                                            keyboardType = KeyboardType.Password,
+                                            imeAction = ImeAction.Done,
+                                        ),
+                                    onKeyboardAction = { ok() },
                                     secure = true,
                                 )
                             } else {
-                                TvTextField(it[0], "", fieldSize, Modifier.focusRequester(first))
+                                TvTextField(
+                                    it[0],
+                                    "",
+                                    fieldSize,
+                                    Modifier.focusRequester(first),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    onKeyboardAction = { ok() },
+                                )
                             }
                         }
                     }
@@ -123,5 +141,5 @@ private fun DialogContent(
             TvButton(stringResource(label), ok, okModifier)
         }
     }
-    LaunchedEffect(Unit) { first.tryFocus() }
+    LaunchedEffect(Unit) { first.focusWhenShown() }
 }

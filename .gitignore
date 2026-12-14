@@ -11,6 +11,7 @@ local.properties
 
 # Android Studio generated files and folders
 captures/
+!/docs/captures/
 .externalNativeBuild/
 .cxx/
 *.aab

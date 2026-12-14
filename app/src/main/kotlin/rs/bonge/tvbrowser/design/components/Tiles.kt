@@ -5,7 +5,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,7 +54,7 @@ fun BookmarkTile(
     modifier: Modifier = Modifier,
     lifted: Boolean = false,
 ) {
-    val source = remember { MutableInteractionSource() }
+    val source = rememberInteractionSource()
     val direction = LocalDpadDirection.current
     TileFace(
         title,
@@ -94,8 +93,17 @@ fun TileFace(
             Box(
                 Modifier
                     .focusScale(look, Focus.TILE_SCALE)
-                    .dropShadow(Radius.Tile, Shadow(Focus.TileShadowBlur, Color.Black.copy(alpha = shadow)))
-                    .size(Size.Tile)
+                    // A blurred shadow costs a draw even when invisible, so tiles at rest have none.
+                    .then(
+                        if (shadow > 0f) {
+                            Modifier.dropShadow(
+                                Radius.Tile,
+                                Shadow(Focus.TileShadowBlur, Color.Black.copy(alpha = shadow)),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ).size(Size.Tile)
                     .clip(Radius.Tile)
                     .background(tileFill(tint))
                     .drawWithContent {

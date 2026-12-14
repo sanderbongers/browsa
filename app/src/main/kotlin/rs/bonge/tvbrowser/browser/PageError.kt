@@ -17,6 +17,7 @@ import rs.bonge.tvbrowser.R
 import rs.bonge.tvbrowser.design.Palette
 import rs.bonge.tvbrowser.design.components.ErrorPanel
 import rs.bonge.tvbrowser.design.components.TvButton
+import rs.bonge.tvbrowser.design.components.focusWhenShown
 import rs.bonge.tvbrowser.design.components.tryFocus
 
 /** The states of SPEC 5.9 the app draws over the page. Dangerous site is WebView's own page. */
@@ -48,7 +49,7 @@ internal fun ErrorOverlay(
             TvButton(stringResource(R.string.go_back), { onEvent(BrowsingEvent.GoBack) })
         }
     }
-    LaunchedEffect(error) { retry.tryFocus() }
+    LaunchedEffect(error) { retry.focusWhenShown() }
 }
 
 /** How much the page darkens behind an error or a dialog, so the panel reads on any page. */

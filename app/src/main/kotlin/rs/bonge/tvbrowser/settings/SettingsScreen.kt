@@ -42,6 +42,7 @@ import rs.bonge.tvbrowser.design.components.TvButton
 import rs.bonge.tvbrowser.design.components.TvRow
 import rs.bonge.tvbrowser.design.components.TvTextField
 import rs.bonge.tvbrowser.design.components.contentColor
+import rs.bonge.tvbrowser.design.components.focusWhenShown
 import rs.bonge.tvbrowser.design.components.inert
 import rs.bonge.tvbrowser.design.components.tryFocus
 
@@ -208,7 +209,7 @@ private fun Main(
             )
         }
     }
-    LaunchedEffect(Unit) { if (state.panel == null) rows.engine.tryFocus() }
+    LaunchedEffect(Unit) { if (state.panel == null) rows.engine.focusWhenShown() }
 }
 
 @Composable
@@ -259,7 +260,7 @@ private fun Engines(
             TvButton(stringResource(R.string.cancel), { onEvent(SettingsEvent.Dismiss) })
         }
     }
-    LaunchedEffect(Unit) { chosen.tryFocus() }
+    LaunchedEffect(Unit) { chosen.focusWhenShown() }
 }
 
 /** The custom engine's address, with %s where the search terms go (SPEC 8.4). */
@@ -291,7 +292,7 @@ private fun CustomEngine(
             TvButton(stringResource(R.string.save), save, enabled = valid)
         }
     }
-    LaunchedEffect(Unit) { field.tryFocus() }
+    LaunchedEffect(Unit) { field.focusWhenShown() }
 }
 
 @Composable
@@ -325,7 +326,7 @@ private fun ClearData(
             )
         }
     }
-    LaunchedEffect(Unit) { first.tryFocus() }
+    LaunchedEffect(Unit) { first.focusWhenShown() }
 }
 
 @Composable
@@ -375,7 +376,7 @@ private fun About(
             }
         }
     }
-    LaunchedEffect(Unit) { first.tryFocus() }
+    LaunchedEffect(Unit) { first.focusWhenShown() }
 }
 
 @Composable

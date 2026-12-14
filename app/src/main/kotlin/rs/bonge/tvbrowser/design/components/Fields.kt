@@ -3,7 +3,6 @@ package rs.bonge.tvbrowser.design.components
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -51,7 +50,7 @@ fun TvTextField(
     onKeyboardAction: KeyboardActionHandler? = null,
     secure: Boolean = false,
 ) {
-    val source = remember { MutableInteractionSource() }
+    val source = rememberInteractionSource()
     val look = lookOf(source, enabled = true)
     val textStyle = Type.Body.copy(color = Palette.TextPrimary)
     val cursor = SolidColor(Palette.Accent)

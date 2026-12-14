@@ -27,6 +27,7 @@ import rs.bonge.tvbrowser.design.components.RowSize
 import rs.bonge.tvbrowser.design.components.TvIconButton
 import rs.bonge.tvbrowser.design.components.TvRow
 import rs.bonge.tvbrowser.design.components.TvTextField
+import rs.bonge.tvbrowser.design.components.focusWhenShown
 import rs.bonge.tvbrowser.design.components.tryFocus
 import rs.bonge.tvbrowser.sites.Site
 import rs.bonge.tvbrowser.sites.iconPainter
@@ -73,6 +74,8 @@ fun AddressScreen(
     modifier: Modifier = Modifier,
 ) {
     val focus = remember { FocusRequester() }
+    val mic = remember { FocusRequester() }
+    val listening = state.listening != null
     Box(modifier.fillMaxSize().padding(top = SafeArea.calculateTopPadding()), contentAlignment = Alignment.TopCenter) {
         AddressOverlay(
             field = {
@@ -97,6 +100,7 @@ fun AddressScreen(
                         R.drawable.ic_mic,
                         stringResource(R.string.voice),
                         onClick = { onEvent(AddressEvent.Voice) },
+                        modifier = Modifier.focusRequester(mic),
                         size = Size.VoiceButton,
                     )
                 }
@@ -113,7 +117,8 @@ fun AddressScreen(
             }
         }
     }
-    LaunchedEffect(Unit) { focus.tryFocus() }
+    // While listening, the microphone holds focus, so the keyboard stays closed.
+    LaunchedEffect(listening) { if (listening) mic.focusWhenShown() else focus.focusWhenShown() }
 }
 
 @Composable
