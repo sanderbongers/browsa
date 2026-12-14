@@ -9,21 +9,27 @@ fun KeyEvent.isSelect() =
         keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
 
 /**
- * Holds Select back from the page: a short press reaches the page when the key is released, and a long press reaches
- * only [onLongPress].
+ * Holds Select back from the page: a short press reaches [onShortPress] when the key is released, and a long press
+ * reaches only [onLongPress].
  */
 class SelectKey(
-    private val onShortPress: (down: KeyEvent, up: KeyEvent) -> Unit,
+    private val onShortPress: () -> Unit,
     private val onLongPress: () -> Unit,
 ) {
-    private var down: KeyEvent? = null
+    private var pressed = false
     private var longPressed = false
+
+    /** Forgets a press whose release may never arrive here. */
+    fun reset() {
+        pressed = false
+        longPressed = false
+    }
 
     fun handle(event: KeyEvent): Boolean {
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 if (event.repeatCount == 0) {
-                    down = KeyEvent(event)
+                    pressed = true
                     longPressed = false
                 } else if (event.isLongPress && !longPressed) {
                     longPressed = true
@@ -32,9 +38,8 @@ class SelectKey(
             }
 
             KeyEvent.ACTION_UP -> {
-                val pressed = down
-                down = null
-                if (pressed != null && !longPressed && !event.isCanceled) onShortPress(pressed, KeyEvent(event))
+                if (pressed && !longPressed && !event.isCanceled) onShortPress()
+                pressed = false
             }
         }
         return true

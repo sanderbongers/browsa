@@ -36,6 +36,8 @@ import rs.bonge.tvbrowser.R
 @Composable
 fun BrowserScreen(
     host: BrowserHost,
+    cursor: Cursor,
+    keyCounter: KeyCounter?,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
@@ -51,9 +53,11 @@ fun BrowserScreen(
                 },
             )
         }
+        if (pageFocused) CursorPointer(cursor)
         ProgressLine(host.progress, Modifier.align(Alignment.TopStart))
         if (host.showingPage && host.crashedUrl != null) CrashMessage(onRetry = host::retry)
         LongPressMarker(host.longPresses, Modifier.align(Alignment.TopStart))
+        if (keyCounter != null && host.showingPage) KeyCount(keyCounter, Modifier.align(Alignment.BottomStart))
     }
 }
 

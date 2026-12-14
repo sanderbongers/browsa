@@ -17,11 +17,12 @@ import androidx.compose.runtime.setValue
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
-private const val TAG = "TvBrowser"
+internal const val TAG = "TvBrowser"
 
 /** Owns the activity's WebView: creates it, replaces it when its renderer dies, and destroys it with the activity. */
 class BrowserHost(
     private val context: Context,
+    private val onRemoteKey: (KeyEvent) -> Boolean,
 ) {
     private val script =
         context.assets
@@ -75,14 +76,6 @@ class BrowserHost(
         open(url)
     }
 
-    fun sendToPage(
-        down: KeyEvent,
-        up: KeyEvent,
-    ) {
-        webView.dispatchKeyEvent(down)
-        webView.dispatchKeyEvent(up)
-    }
-
     fun markLongPress() {
         longPresses++
     }
@@ -97,7 +90,10 @@ class BrowserHost(
 
     @SuppressLint("SetJavaScriptEnabled") // A browser runs the scripts of the pages it shows.
     private fun createWebView() =
-        WebView(context).apply {
+        PageWebView(context, onRemoteKey).apply {
+            // With the wrap_content height a view gets by default, WebView lays pages out at zero height: 100vh is 0.
+            layoutParams =
+                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             webViewClient = Client()

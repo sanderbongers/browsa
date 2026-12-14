@@ -37,14 +37,33 @@ val testPages =
             """.trimIndent(),
         ),
         TestPage.Html(
-            "Keys",
+            "Pointer",
             """
-            <button id="button" autofocus style="font-size: 32px">Press Select</button>
+            <style>
+              body { margin: 0; font: 32px sans-serif; background: #fff; color: #000; }
+              #first { height: 540px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+              button, input { font: inherit; margin: 16px; }
+              button:hover { background: #4d9cff; }
+              #panel { width: 600px; height: 200px; overflow: auto; border: 2px solid #888; margin: 24px; }
+              #wide { width: 4000px; height: 200px; background: linear-gradient(to right, #ccc, #333); }
+              #tall { height: 4000px; background: linear-gradient(#eee, #555); }
+            </style>
+            <div id="first"><button id="button">Tap</button><input id="field" placeholder="Field"></div>
+            <div id="panel"><div style="height: 2000px">Scrolling panel</div></div>
+            <div id="wide"></div>
+            <div id="tall"></div>
             <script>
               const report = (text) => tvBrowser.postMessage("page " + text);
-              document.getElementById("button").onclick = () => report("click");
+              const button = document.getElementById("button");
+              const panel = document.getElementById("panel");
+              button.onclick = () => report("click");
+              button.onmouseenter = () => report("hover");
+              document.getElementById("field").onfocus = () => report("field focused");
+              addEventListener("pointerdown", (e) => report(`pointerdown ${'$'}{e.pointerType} ${'$'}{e.clientX},${'$'}{e.clientY}`));
               addEventListener("keydown", (event) => report("keydown " + event.key));
-              addEventListener("keyup", (event) => report("keyup " + event.key));
+              document.addEventListener("scrollend", (e) => report(e.target === panel
+                ? "panel scrolled to " + panel.scrollTop
+                : `page scrolled to ${'$'}{scrollX},${'$'}{scrollY}`), true);
             </script>
             """.trimIndent(),
         ),
