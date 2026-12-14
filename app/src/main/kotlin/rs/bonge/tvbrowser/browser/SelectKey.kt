@@ -2,7 +2,7 @@ package rs.bonge.tvbrowser.browser
 
 import android.view.KeyEvent
 
-/** The keys that click what has focus: the centre of the D-pad on a remote, Enter on a keyboard. */
+/** The Select keys: the centre of the D-pad on a remote, Enter on a keyboard. */
 fun KeyEvent.isSelect() =
     keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
         keyCode == KeyEvent.KEYCODE_ENTER ||

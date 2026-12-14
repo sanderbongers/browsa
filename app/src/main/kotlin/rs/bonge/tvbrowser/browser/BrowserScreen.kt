@@ -32,11 +32,11 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import rs.bonge.tvbrowser.R
 
-/** The browsing view of SPEC 5.2: the page with its progress line, and the crash state over it. No [cursor] hides it. */
+/** The browsing view of SPEC 5.2: the page with its progress line, and the crash state over it. */
 @Composable
 fun BrowserScreen(
     host: BrowserHost,
-    cursor: Cursor?,
+    cursor: Cursor,
     keyCounter: KeyCounter?,
     modifier: Modifier = Modifier,
 ) {
@@ -53,7 +53,7 @@ fun BrowserScreen(
                 },
             )
         }
-        if (pageFocused && cursor != null) CursorPointer(cursor)
+        if (pageFocused) CursorPointer(cursor)
         ProgressLine(host.progress, Modifier.align(Alignment.TopStart))
         if (host.showingPage && host.crashedUrl != null) CrashMessage(onRetry = host::retry)
         LongPressMarker(host.longPresses, Modifier.align(Alignment.TopStart))

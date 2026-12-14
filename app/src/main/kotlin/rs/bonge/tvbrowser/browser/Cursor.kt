@@ -6,7 +6,6 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
-import android.webkit.WebView
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -74,7 +73,15 @@ class Cursor(
         Choreographer.getInstance().removeFrameCallback(frame)
     }
 
-    fun tap() = host.webView.tapAt(current())
+    fun tap() {
+        val at = current()
+        val time = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = pointerEvent(action, at, time, MotionEvent.TOOL_TYPE_FINGER, InputDevice.SOURCE_TOUCHSCREEN)
+            host.webView.dispatchTouchEvent(event)
+            event.recycle()
+        }
+    }
 
     private fun press(
         direction: Direction,
@@ -176,16 +183,6 @@ class Cursor(
                     else -> null
                 }
         }
-    }
-}
-
-/** Sends a touch tap at [at], in the view's pixels. */
-fun WebView.tapAt(at: Offset) {
-    val time = SystemClock.uptimeMillis()
-    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-        val event = pointerEvent(action, at, time, MotionEvent.TOOL_TYPE_FINGER, InputDevice.SOURCE_TOUCHSCREEN)
-        dispatchTouchEvent(event)
-        event.recycle()
     }
 }
 

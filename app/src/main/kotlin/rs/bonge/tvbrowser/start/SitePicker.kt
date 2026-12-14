@@ -16,14 +16,11 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import rs.bonge.tvbrowser.R
-import rs.bonge.tvbrowser.browser.Navigation
 
-/** Stands in for the start screen during stage 1, until task 2.8 builds it. Without [navigation], no model switch. */
+/** Stands in for the start screen during stage 1, until task 2.8 builds it. */
 @Composable
 fun SitePicker(
     onOpen: (TestPage) -> Unit,
-    navigation: Navigation?,
-    onSwitchNavigation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val first = remember { FocusRequester() }
@@ -40,11 +37,6 @@ fun SitePicker(
                 modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
             ) {
                 Text(page.title)
-            }
-        }
-        if (navigation != null) {
-            Button(onClick = onSwitchNavigation) {
-                Text("Navigation: ${navigation.name.lowercase()}")
             }
         }
     }
