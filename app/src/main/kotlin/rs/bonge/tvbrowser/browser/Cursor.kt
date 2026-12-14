@@ -16,11 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.dp
-import rs.bonge.tvbrowser.R
+import rs.bonge.tvbrowser.design.CursorStyle
+import rs.bonge.tvbrowser.design.Palette
 
 private const val STEP_DP = 8f
 private const val EDGE_DP = 24f
@@ -225,22 +224,20 @@ private fun pointerEvent(
     )
 }
 
-private val Halo = Color.Black.copy(alpha = 0.5f)
-
 /** Draws the cursor's pointer: a ring with a dark halo, so it shows on light and dark pages. */
 @Composable
 fun CursorPointer(
     cursor: Cursor,
     modifier: Modifier = Modifier,
 ) {
-    val outline = colorResource(R.color.text_primary)
     Spacer(
         modifier.fillMaxSize().drawBehind {
             val at = cursor.position
             if (!at.isSpecified) return@drawBehind
-            val radius = 11.dp.toPx()
-            drawCircle(Halo, radius, at, style = Stroke(6.dp.toPx()))
-            drawCircle(outline, radius, at, style = Stroke(2.dp.toPx()))
+            // The ring's outer edge, outline included, is CursorStyle.Ring across.
+            val radius = (CursorStyle.Ring - CursorStyle.Outline).toPx() / 2
+            drawCircle(CursorStyle.HaloColor, radius, at, style = Stroke(CursorStyle.Halo.toPx()))
+            drawCircle(Palette.TextPrimary, radius, at, style = Stroke(CursorStyle.Outline.toPx()))
         },
     )
 }

@@ -11,11 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
-import rs.bonge.tvbrowser.R
+import rs.bonge.tvbrowser.design.Palette
 
 /** Stands in for the start screen during stage 1, until task 2.8 builds it. */
 @Composable
@@ -27,7 +26,7 @@ fun SitePicker(
     Column(
         modifier
             .fillMaxSize()
-            .background(colorResource(R.color.background))
+            .background(Palette.Background)
             .padding(horizontal = 48.dp, vertical = 27.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

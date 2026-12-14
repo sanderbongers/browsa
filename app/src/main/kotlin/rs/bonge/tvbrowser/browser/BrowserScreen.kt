@@ -22,15 +22,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.tv.material3.Button
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import rs.bonge.tvbrowser.R
+import rs.bonge.tvbrowser.design.Palette
+import rs.bonge.tvbrowser.design.Type
 
 /** The browsing view of SPEC 5.2: the page with its progress line, and the crash state over it. */
 @Composable
@@ -73,7 +73,7 @@ private fun ProgressLine(
             .fillMaxWidth(fraction)
             .height(2.dp)
             .graphicsLayer { this.alpha = alpha }
-            .background(colorResource(R.color.accent)),
+            .background(Palette.Accent),
     )
 }
 
@@ -84,11 +84,11 @@ private fun CrashMessage(onRetry: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(colorResource(R.color.background)),
+            .background(Palette.Background),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(stringResource(R.string.page_crashed), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.page_crashed), style = Type.Title)
         Button(onClick = onRetry, modifier = Modifier.focusRequester(retry)) {
             Text(stringResource(R.string.retry))
         }
@@ -114,7 +114,7 @@ private fun LongPressMarker(
             stringResource(R.string.long_press_marker),
             modifier
                 .padding(horizontal = 48.dp, vertical = 27.dp)
-                .background(colorResource(R.color.surface))
+                .background(Palette.Surface)
                 .padding(8.dp),
         )
     }
