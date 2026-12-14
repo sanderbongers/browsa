@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- The component catalogue, opened with adb (SPEC 15). Exported so the shell can start it. -->
+        <activity
+            android:name=".catalogue.CatalogueActivity"
+            android:exported="true" />
+    </application>
+</manifest>
