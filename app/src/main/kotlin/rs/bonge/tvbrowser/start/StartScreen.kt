@@ -1,0 +1,367 @@
+package rs.bonge.tvbrowser.start
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.coerceAtMost
+import rs.bonge.tvbrowser.R
+import rs.bonge.tvbrowser.browser.SCRIM_ALPHA
+import rs.bonge.tvbrowser.design.Palette
+import rs.bonge.tvbrowser.design.SafeArea
+import rs.bonge.tvbrowser.design.Size
+import rs.bonge.tvbrowser.design.Space
+import rs.bonge.tvbrowser.design.components.ActionPanel
+import rs.bonge.tvbrowser.design.components.BookmarkTile
+import rs.bonge.tvbrowser.design.components.DialogPanel
+import rs.bonge.tvbrowser.design.components.EmptyState
+import rs.bonge.tvbrowser.design.components.FieldFace
+import rs.bonge.tvbrowser.design.components.ReturnFocus
+import rs.bonge.tvbrowser.design.components.RowSize
+import rs.bonge.tvbrowser.design.components.TvButton
+import rs.bonge.tvbrowser.design.components.TvIconButton
+import rs.bonge.tvbrowser.design.components.TvRow
+import rs.bonge.tvbrowser.design.components.TvTextField
+import rs.bonge.tvbrowser.design.components.inert
+import rs.bonge.tvbrowser.design.components.lookOf
+import rs.bonge.tvbrowser.design.components.tryFocus
+import rs.bonge.tvbrowser.sites.Site
+import rs.bonge.tvbrowser.sites.iconPainter
+
+/** What the start screen shows (SPEC 5.1, 5.6). Bookmarks are referred to by their place in [bookmarks]. */
+data class StartState(
+    /** The page that was open last, shown first as Continue. */
+    val continueWith: Site? = null,
+    val bookmarks: List<Site> = emptyList(),
+    /** The bookmark whose actions panel is open. */
+    val actionsFor: Int? = null,
+    /** The bookmark being moved. */
+    val moving: Int? = null,
+    /** The bookmark being renamed. */
+    val renaming: Int? = null,
+    val voiceAvailable: Boolean = true,
+)
+
+sealed interface StartEvent {
+    data object Search : StartEvent
+
+    data object Voice : StartEvent
+
+    data object History : StartEvent
+
+    data object Settings : StartEvent
+
+    data class Open(
+        val site: Site,
+    ) : StartEvent
+
+    data class ShowActions(
+        val bookmark: Int,
+    ) : StartEvent
+
+    data class Rename(
+        val bookmark: Int,
+    ) : StartEvent
+
+    data class SaveName(
+        val bookmark: Int,
+        val title: String,
+    ) : StartEvent
+
+    data class StartMove(
+        val bookmark: Int,
+    ) : StartEvent
+
+    data class Remove(
+        val bookmark: Int,
+    ) : StartEvent
+
+    /** Left or Right while moving: -1 or 1. */
+    data class MoveBy(
+        val step: Int,
+    ) : StartEvent
+
+    data object Drop : StartEvent
+
+    /** Cancel in the rename dialog. */
+    data object Dismiss : StartEvent
+}
+
+/**
+ * The start screen. Back is the host's: it closes the panel or the dialog, cancels a move or leaves the app. When the
+ * panel or the dialog closes, focus returns to the bookmark it was for.
+ */
+@Composable
+fun StartScreen(
+    state: StartState,
+    onEvent: (StartEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val search = remember { FocusRequester() }
+    val tileFocus = remember { mutableMapOf<Int, FocusRequester>() }
+    val tileBounds = remember { mutableStateMapOf<Int, Rect>() }
+    val actions = state.actionsFor?.takeIf { it in state.bookmarks.indices }
+    val anchor = actions?.let { tileBounds[it] }
+    val renaming = state.renaming?.takeIf { it in state.bookmarks.indices }
+    BoxWithConstraints(modifier.fillMaxSize().background(Palette.Background)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .inert(anchor != null || renaming != null)
+                .padding(top = SafeArea.calculateTopPadding()),
+        ) {
+            TopRow(state, onEvent, search)
+            // The tile row's own padding leaves room for a focused tile's growth and shadow.
+            Spacer(Modifier.height(Size.TileRowTop - TileRowPadding))
+            if (state.continueWith == null && state.bookmarks.isEmpty()) {
+                EmptyState(stringResource(R.string.no_bookmarks), Modifier.padding(horizontal = Space.S48))
+            } else {
+                Tiles(state, onEvent, { tileFocus.getOrPut(it) { FocusRequester() } }) { index, rect ->
+                    tileBounds[index] = rect
+                }
+            }
+        }
+        if (actions != null && anchor != null) {
+            val density = LocalDensity.current
+            // Below the tile and its title, kept inside the safe area.
+            val x = with(density) { anchor.left.toDp() }.coerceAtMost(maxWidth - Size.ActionPanelWidth - Space.S48)
+            val y = with(density) { anchor.bottom.toDp() } + Space.S8
+            BookmarkActions(actions, state.bookmarks[actions], onEvent, Modifier.offset(x = x, y = y))
+        }
+        if (renaming != null) RenameDialog(renaming, state.bookmarks[renaming], onEvent)
+    }
+    LaunchedEffect(Unit) { search.tryFocus() }
+    // A removed bookmark's tile is gone, so focus goes to the search field.
+    val back = { bookmark: Int -> if (tileFocus[bookmark]?.tryFocus() != true) search.tryFocus() }
+    ReturnFocus(actions) { back(it) }
+    ReturnFocus(renaming) { back(it) }
+}
+
+@Composable
+private fun TopRow(
+    state: StartState,
+    onEvent: (StartEvent) -> Unit,
+    search: FocusRequester,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Space.S48),
+        horizontalArrangement = Arrangement.spacedBy(Size.VoiceButtonGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The field looks like one, but Select opens the address overlay, where typing happens (SPEC 5.4).
+        val source = remember { MutableInteractionSource() }
+        FieldFace(
+            text = "",
+            placeholder = stringResource(R.string.search_hint),
+            look = lookOf(source, enabled = true),
+            size = Size.SearchField,
+            modifier =
+                Modifier
+                    .focusRequester(
+                        search,
+                    ).clickable(source, indication = null) { onEvent(StartEvent.Search) },
+            icon = R.drawable.ic_search,
+        )
+        if (state.voiceAvailable) {
+            TvIconButton(
+                R.drawable.ic_mic,
+                stringResource(R.string.voice),
+                onClick = { onEvent(StartEvent.Voice) },
+                size = Size.VoiceButton,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
+            TvIconButton(R.drawable.ic_history, stringResource(R.string.history), { onEvent(StartEvent.History) })
+            TvIconButton(R.drawable.ic_settings, stringResource(R.string.settings), { onEvent(StartEvent.Settings) })
+        }
+    }
+}
+
+@Composable
+private fun Tiles(
+    state: StartState,
+    onEvent: (StartEvent) -> Unit,
+    focusFor: (Int) -> FocusRequester,
+    onBounds: (Int, Rect) -> Unit,
+) {
+    val moving = state.moving
+    val list = rememberLazyListState()
+    // Keyed by address, and by how many earlier bookmarks share it, so a moved tile keeps its element and its focus.
+    val keys =
+        remember(state.bookmarks) {
+            val seen = mutableMapOf<String, Int>()
+            state.bookmarks.map { site ->
+                val n = seen.merge(site.url, 1, Int::plus)
+                "${site.url} $n"
+            }
+        }
+    val first = if (state.continueWith != null) 1 else 0
+    LaunchedEffect(moving) {
+        if (moving == null) return@LaunchedEffect
+        val item = moving + first
+        val layout = list.layoutInfo
+        val shown =
+            layout.visibleItemsInfo.any {
+                it.index == item && it.offset >= 0 && it.offset + it.size <= layout.viewportEndOffset
+            }
+        if (!shown) list.animateScrollToItem((item - 1).coerceAtLeast(0))
+        focusFor(moving).tryFocus()
+    }
+    LazyRow(
+        Modifier.onPreviewKeyEvent {
+            // While a tile is lifted, Left and Right move it, Select drops it, and Up and Down do nothing (SPEC 5.6).
+            if (moving == null || it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (it.key) {
+                Key.DirectionLeft -> onEvent(StartEvent.MoveBy(-1))
+                Key.DirectionRight -> onEvent(StartEvent.MoveBy(1))
+                Key.DirectionCenter, Key.Enter -> onEvent(StartEvent.Drop)
+                Key.DirectionUp, Key.DirectionDown -> Unit
+                else -> return@onPreviewKeyEvent false
+            }
+            true
+        },
+        state = list,
+        contentPadding = PaddingValues(horizontal = Space.S48, vertical = TileRowPadding),
+        horizontalArrangement = Arrangement.spacedBy(Size.TileGap),
+    ) {
+        state.continueWith?.let { site ->
+            item(key = "continue") {
+                BookmarkTile(
+                    stringResource(R.string.continue_tile, site.title),
+                    site.iconPainter(),
+                    site.tint,
+                    onClick = { onEvent(StartEvent.Open(site)) },
+                    onLongClick = {},
+                )
+            }
+        }
+        itemsIndexed(state.bookmarks, key = { index, _ -> keys[index] }) { index, site ->
+            BookmarkTile(
+                site.title,
+                site.iconPainter(),
+                site.tint,
+                onClick = { onEvent(StartEvent.Open(site)) },
+                onLongClick = { onEvent(StartEvent.ShowActions(index)) },
+                modifier =
+                    Modifier
+                        .onGloballyPositioned { onBounds(index, it.boundsInRoot()) }
+                        .focusRequester(focusFor(index)),
+                lifted = index == moving,
+            )
+        }
+    }
+}
+
+/** The actions panel, opening below the tile it acts on with Open focused (SPEC 5.6). */
+@Composable
+private fun BookmarkActions(
+    bookmark: Int,
+    site: Site,
+    onEvent: (StartEvent) -> Unit,
+    modifier: Modifier,
+) {
+    val first = remember { FocusRequester() }
+    ActionPanel(modifier) {
+        TvRow(
+            stringResource(R.string.open),
+            onClick = { onEvent(StartEvent.Open(site)) },
+            modifier = Modifier.focusRequester(first),
+            rowSize = RowSize.Action,
+            icon = painterResource(R.drawable.ic_open_in_new),
+        )
+        TvRow(
+            stringResource(R.string.rename),
+            onClick = { onEvent(StartEvent.Rename(bookmark)) },
+            rowSize = RowSize.Action,
+            icon = painterResource(R.drawable.ic_edit),
+        )
+        TvRow(
+            stringResource(R.string.move),
+            onClick = { onEvent(StartEvent.StartMove(bookmark)) },
+            rowSize = RowSize.Action,
+            icon = painterResource(R.drawable.ic_swap_horiz),
+        )
+        TvRow(
+            stringResource(R.string.remove),
+            onClick = { onEvent(StartEvent.Remove(bookmark)) },
+            rowSize = RowSize.Action,
+            icon = painterResource(R.drawable.ic_delete),
+        )
+    }
+    LaunchedEffect(bookmark) { first.tryFocus() }
+}
+
+/** Rename: the title in a field with the keyboard open (SPEC 5.6). */
+@Composable
+private fun RenameDialog(
+    bookmark: Int,
+    site: Site,
+    onEvent: (StartEvent) -> Unit,
+) {
+    key(bookmark) {
+        val title = rememberTextFieldState(site.title)
+        val field = remember { FocusRequester() }
+        val save = { onEvent(StartEvent.SaveName(bookmark, title.text.toString())) }
+        Box(
+            Modifier.fillMaxSize().background(Palette.Background.copy(alpha = SCRIM_ALPHA)),
+            contentAlignment = Alignment.Center,
+        ) {
+            DialogPanel(
+                stringResource(R.string.rename_bookmark),
+                text = null,
+                field = {
+                    TvTextField(
+                        title,
+                        site.title,
+                        DpSize(Size.DialogWidth - Space.S48, Size.DialogFieldHeight),
+                        Modifier.focusRequester(field),
+                        onKeyboardAction = { save() },
+                    )
+                },
+            ) {
+                TvButton(stringResource(R.string.cancel), { onEvent(StartEvent.Dismiss) })
+                TvButton(stringResource(R.string.save), save)
+            }
+        }
+        LaunchedEffect(Unit) { field.tryFocus() }
+    }
+}
+
+private val TileRowPadding = Space.S24

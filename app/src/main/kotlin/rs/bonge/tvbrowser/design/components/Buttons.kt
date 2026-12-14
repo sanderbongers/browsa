@@ -32,7 +32,8 @@ import rs.bonge.tvbrowser.design.Type
 /** Disabled components keep their place but fade, and take no focus. */
 internal const val DISABLED_ALPHA = 0.38f
 
-internal fun contentColor(look: Look) = if (look == Look.Focused) Palette.OnFocusFill else Palette.TextPrimary
+/** Text and icons: textPrimary, or onFocusFill on a focused fill. */
+fun contentColor(look: Look) = if (look == Look.Focused) Palette.OnFocusFill else Palette.TextPrimary
 
 /** A capsule button with a label and an optional icon (SPEC 6.5). */
 @Composable

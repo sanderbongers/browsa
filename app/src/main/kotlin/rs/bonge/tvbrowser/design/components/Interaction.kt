@@ -1,15 +1,20 @@
 package rs.bonge.tvbrowser.design.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -23,8 +28,9 @@ import rs.bonge.tvbrowser.design.Motion
 /** How a component is drawn. Live components derive it from focus, the catalogue sets it. */
 enum class Look { Resting, Focused, Disabled }
 
+/** The look of a live component: disabled, focused or resting. */
 @Composable
-internal fun lookOf(
+fun lookOf(
     source: InteractionSource,
     enabled: Boolean,
 ): Look {
@@ -75,3 +81,33 @@ fun Modifier.trackDirection(direction: DpadDirection): Modifier =
         if (it.type == KeyEventType.KeyDown) direction.record(it.key)
         false
     }
+
+/** Keeps focus out of this element while a dialog or panel is open over it, so the D-pad stays in the dialog. */
+fun Modifier.inert(blocked: Boolean): Modifier =
+    if (blocked) focusProperties { onEnter = { cancelFocusChange() } }.focusGroup() else this
+
+/** Moves focus to this requester's element and says whether it could: not when the element is not shown. */
+fun FocusRequester.tryFocus(): Boolean =
+    try {
+        requestFocus()
+    } catch (_: IllegalStateException) {
+        false
+    }
+
+/**
+ * Returns focus to where a panel or dialog came from when it closes: [open] is what is open, or null, and [onClose]
+ * moves focus for what was open last.
+ */
+@Composable
+fun <T : Any> ReturnFocus(
+    open: T?,
+    onClose: (T) -> Unit,
+) {
+    val last = remember { arrayOfNulls<Any>(1) }
+    LaunchedEffect(open) {
+        @Suppress("UNCHECKED_CAST")
+        val closed = last[0] as T?
+        last[0] = open
+        if (open == null && closed != null) onClose(closed)
+    }
+}

@@ -52,6 +52,7 @@ object Size {
     val DialogWidth = 420.dp
     val DialogFieldHeight = 48.dp
     val SettingsColumnWidth = 520.dp
+    val HistoryColumnWidth = 640.dp
     val NoticeHeight = 40.dp
     val EmptyStateTop = 32.dp
     val ProgressLine = 2.dp

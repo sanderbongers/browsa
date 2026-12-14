@@ -86,11 +86,11 @@ fun Notice(
     }
 }
 
-/** A dialog: a title, a sentence, an optional field and buttons at the end (SPEC 5.10). */
+/** A dialog: a title, an optional sentence, optional fields or rows, and buttons at the end (SPEC 5.10). */
 @Composable
 fun DialogPanel(
     title: String,
-    text: String,
+    text: String?,
     modifier: Modifier = Modifier,
     field: (@Composable () -> Unit)? = null,
     buttons: @Composable RowScope.() -> Unit,
@@ -103,7 +103,7 @@ fun DialogPanel(
         verticalArrangement = Arrangement.spacedBy(Space.S12),
     ) {
         Text(title, style = Type.Title, color = Palette.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(text, style = Type.Body, color = Palette.TextSecondary)
+        if (text != null) Text(text, style = Type.Body, color = Palette.TextSecondary)
         if (field != null) field()
         Row(
             Modifier.fillMaxWidth().padding(top = Space.S12),

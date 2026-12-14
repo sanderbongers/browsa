@@ -2,9 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
-        <!-- The component catalogue, opened with adb (SPEC 15). Exported so the shell can start it. -->
+        <!-- The debug menu, opened with adb (SPEC 15). Exported so the shell can start it. -->
         <activity
-            android:name=".catalogue.CatalogueActivity"
+            android:name=".debug.DebugActivity"
             android:exported="true" />
     </application>
 </manifest>

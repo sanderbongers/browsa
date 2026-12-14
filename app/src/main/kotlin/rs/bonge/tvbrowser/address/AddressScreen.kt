@@ -1,0 +1,149 @@
+package rs.bonge.tvbrowser.address
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import rs.bonge.tvbrowser.R
+import rs.bonge.tvbrowser.design.SafeArea
+import rs.bonge.tvbrowser.design.Size
+import rs.bonge.tvbrowser.design.Space
+import rs.bonge.tvbrowser.design.components.AddressOverlay
+import rs.bonge.tvbrowser.design.components.ListeningState
+import rs.bonge.tvbrowser.design.components.RowSize
+import rs.bonge.tvbrowser.design.components.TvIconButton
+import rs.bonge.tvbrowser.design.components.TvRow
+import rs.bonge.tvbrowser.design.components.TvTextField
+import rs.bonge.tvbrowser.design.components.tryFocus
+import rs.bonge.tvbrowser.sites.Site
+import rs.bonge.tvbrowser.sites.iconPainter
+
+/** A row below the field: a bookmark or history entry, or a search the engine suggests (SPEC 5.4). */
+sealed interface Suggestion {
+    data class Page(
+        val site: Site,
+    ) : Suggestion
+
+    data class Search(
+        val query: String,
+    ) : Suggestion
+}
+
+/** What the overlay shows. [listening] holds the words heard so far while voice input runs, or null. */
+data class AddressState(
+    val suggestions: List<Suggestion> = emptyList(),
+    val listening: String? = null,
+    val voiceAvailable: Boolean = true,
+)
+
+sealed interface AddressEvent {
+    /** The keyboard's action key: open the input as a URL or search for it (SPEC 7.8). */
+    data object Submit : AddressEvent
+
+    data class Choose(
+        val suggestion: Suggestion,
+    ) : AddressEvent
+
+    data object Voice : AddressEvent
+}
+
+/**
+ * The address and search overlay, drawn over the screen it was opened from. The field sits at the top of the safe area
+ * with the suggestions directly below, so both stay above Gboard. [field] holds the text, the host fills it with the
+ * current address. Back is the host's: it closes the keyboard first, then the overlay.
+ */
+@Composable
+fun AddressScreen(
+    field: TextFieldState,
+    state: AddressState,
+    onEvent: (AddressEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focus = remember { FocusRequester() }
+    Box(modifier.fillMaxSize().padding(top = SafeArea.calculateTopPadding()), contentAlignment = Alignment.TopCenter) {
+        AddressOverlay(
+            field = {
+                TvTextField(
+                    field,
+                    stringResource(R.string.search_hint),
+                    Size.AddressField,
+                    Modifier.focusRequester(focus),
+                    icon = R.drawable.ic_search,
+                    keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Go,
+                            autoCorrectEnabled = false,
+                        ),
+                    onKeyboardAction = { onEvent(AddressEvent.Submit) },
+                )
+            },
+            voice = {
+                if (state.voiceAvailable) {
+                    TvIconButton(
+                        R.drawable.ic_mic,
+                        stringResource(R.string.voice),
+                        onClick = { onEvent(AddressEvent.Voice) },
+                        size = Size.VoiceButton,
+                    )
+                }
+            },
+        ) {
+            val heard = state.listening
+            if (heard != null) {
+                ListeningState(
+                    heard.ifEmpty { stringResource(R.string.listening) },
+                    Modifier.fillMaxWidth().padding(vertical = Space.S24),
+                )
+            } else {
+                state.suggestions.take(MAX_SUGGESTIONS).forEach { SuggestionRow(it, onEvent) }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { focus.tryFocus() }
+}
+
+@Composable
+private fun SuggestionRow(
+    suggestion: Suggestion,
+    onEvent: (AddressEvent) -> Unit,
+) {
+    val choose = { onEvent(AddressEvent.Choose(suggestion)) }
+    when (suggestion) {
+        is Suggestion.Page -> {
+            TvRow(
+                suggestion.site.title,
+                choose,
+                rowSize = RowSize.Suggestion,
+                icon = suggestion.site.iconPainter(),
+                tintIcon = suggestion.site.icon == null,
+                detail = suggestion.site.domain,
+            )
+        }
+
+        is Suggestion.Search -> {
+            TvRow(
+                suggestion.query,
+                choose,
+                rowSize = RowSize.Suggestion,
+                icon = painterResource(R.drawable.ic_search),
+            )
+        }
+    }
+}
+
+/** Up to six rows, so they stay above Gboard (SPEC 5.4). */
+private const val MAX_SUGGESTIONS = 6

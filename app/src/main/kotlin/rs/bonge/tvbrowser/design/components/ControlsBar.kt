@@ -60,6 +60,7 @@ fun BarAddress(
     domain: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    tintIcon: Boolean = false,
 ) {
     val source = remember { MutableInteractionSource() }
     BarAddressFace(
@@ -68,6 +69,7 @@ fun BarAddress(
         domain,
         lookOf(source, enabled = true),
         modifier.clickable(source, indication = null, onClick = onClick),
+        tintIcon,
     )
 }
 
@@ -78,6 +80,7 @@ fun BarAddressFace(
     domain: String,
     look: Look,
     modifier: Modifier = Modifier,
+    tintIcon: Boolean = false,
 ) {
     Row(
         modifier
@@ -88,7 +91,7 @@ fun BarAddressFace(
         horizontalArrangement = Arrangement.spacedBy(Space.S12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(Size.BarIcon), tint = Color.Unspecified)
+        Icon(icon, null, Modifier.size(Size.BarIcon), tint = if (tintIcon) contentColor(look) else Color.Unspecified)
         Column(Modifier.widthIn(max = Size.BarTitleWidth)) {
             Text(
                 title,

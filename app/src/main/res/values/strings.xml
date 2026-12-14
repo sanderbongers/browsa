@@ -4,4 +4,86 @@
     <string name="page_crashed">Page crashed</string>
     <string name="retry">Retry</string>
     <string name="long_press_marker">Long press</string>
+
+    <!-- Start screen (SPEC 5.1) -->
+    <string name="search_hint">Search or type a web address</string>
+    <string name="voice">Voice search</string>
+    <string name="history">History</string>
+    <string name="settings">Settings</string>
+    <string name="continue_tile">Continue: %1$s</string>
+    <string name="no_bookmarks">Hold Select on a page to bookmark it.</string>
+
+    <!-- Bookmark actions (SPEC 5.6) -->
+    <string name="open">Open</string>
+    <string name="rename">Rename</string>
+    <string name="move">Move</string>
+    <string name="remove">Remove</string>
+    <string name="custom_engine_text" formatted="false">The address of a search, with %s where the search terms go.</string>
+    <string name="custom_engine_hint" formatted="false">https://example.com/search?q=%s</string>
+    <string name="rename_bookmark">Rename bookmark</string>
+    <string name="save">Save</string>
+
+    <!-- Browsing controls (SPEC 5.3) -->
+    <string name="back">Back</string>
+    <string name="forward">Forward</string>
+    <string name="reload">Reload</string>
+    <string name="stop">Stop</string>
+    <string name="bookmark">Bookmark</string>
+    <string name="bookmarked">Bookmarked</string>
+    <string name="zoom">Zoom</string>
+    <string name="home">Home</string>
+    <string name="zoom_level">Zoom %1$d%%</string>
+    <string name="downloads_unsupported">Downloads aren\'t supported</string>
+
+    <!-- Address overlay and voice input (SPEC 5.4, 5.5) -->
+    <string name="listening">Listening…</string>
+
+    <!-- History (SPEC 5.7) -->
+    <string name="clear_history">Clear history</string>
+    <string name="clear_history_question">Clear history?</string>
+    <string name="clear_history_text">This removes every page you visited from this TV.</string>
+    <string name="clear">Clear</string>
+    <string name="cancel">Cancel</string>
+    <string name="no_history">Pages you visit appear here.</string>
+
+    <!-- Settings (SPEC 5.8) -->
+    <string name="search_engine">Search engine</string>
+    <string name="search_suggestions">Search suggestions</string>
+    <string name="block_ads">Block ads and trackers</string>
+    <string name="hide_cookie_banners">Hide cookie banners</string>
+    <string name="default_browser">Default browser</string>
+    <string name="default_browser_set">Set</string>
+    <string name="default_browser_not_set">Not set</string>
+    <string name="clear_browsing_data">Clear browsing data</string>
+    <string name="clear_browsing_data_text">Choose what to remove from this TV.</string>
+    <string name="data_history">History</string>
+    <string name="data_cookies">Cookies and site data</string>
+    <string name="data_cache">Cache</string>
+    <string name="about">About</string>
+    <string name="version">Version</string>
+    <string name="licence">Licence</string>
+    <string name="licence_mit">MIT</string>
+    <string name="open_source_licences">Open source licences</string>
+    <string name="custom_engine">Custom</string>
+
+    <!-- Errors (SPEC 5.9) -->
+    <string name="go_back">Go back</string>
+    <string name="error_no_connection">No connection</string>
+    <string name="error_no_connection_text">Check that the TV is connected to the internet.</string>
+    <string name="error_not_found">Site not found</string>
+    <string name="error_not_found_text">Check the address, or try again in a moment.</string>
+    <string name="error_timeout">Took too long</string>
+    <string name="error_timeout_text">The site didn\'t answer in time.</string>
+    <string name="error_not_secure">Not secure</string>
+    <string name="error_not_secure_text">This site\'s certificate isn\'t valid, so the page was not opened.</string>
+    <string name="error_unknown_link">Can\'t open this kind of link</string>
+    <string name="error_unknown_link_text">No app on this TV opens it.</string>
+    <string name="error_crashed_text">Something went wrong while showing this page.</string>
+
+    <!-- Dialogs from pages (SPEC 5.10) -->
+    <string name="ok">OK</string>
+    <string name="sign_in">Sign in</string>
+    <string name="sign_in_text">This site asks you to sign in.</string>
+    <string name="user_name">User name</string>
+    <string name="password">Password</string>
 </resources>

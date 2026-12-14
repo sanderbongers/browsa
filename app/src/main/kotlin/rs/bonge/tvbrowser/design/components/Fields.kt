@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
@@ -34,7 +36,10 @@ import rs.bonge.tvbrowser.design.Palette
 import rs.bonge.tvbrowser.design.Space
 import rs.bonge.tvbrowser.design.Type
 
-/** A text field: the address field, the search field on the start screen and fields in dialogs (SPEC 6.5). */
+/**
+ * A text field: the address field, the search field on the start screen and fields in dialogs (SPEC 6.5). A [secure]
+ * field shows dots instead of what is typed, for passwords.
+ */
 @Composable
 fun TvTextField(
     state: TextFieldState,
@@ -44,26 +49,44 @@ fun TvTextField(
     @DrawableRes icon: Int? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     onKeyboardAction: KeyboardActionHandler? = null,
+    secure: Boolean = false,
 ) {
     val source = remember { MutableInteractionSource() }
     val look = lookOf(source, enabled = true)
-    BasicTextField(
-        state,
-        modifier,
-        textStyle = Type.Body.copy(color = Palette.TextPrimary),
-        keyboardOptions = keyboardOptions,
-        onKeyboardAction = onKeyboardAction,
-        lineLimits = TextFieldLineLimits.SingleLine,
-        interactionSource = source,
-        cursorBrush = SolidColor(Palette.Accent),
-        decorator = { field ->
+    val textStyle = Type.Body.copy(color = Palette.TextPrimary)
+    val cursor = SolidColor(Palette.Accent)
+    val decorator =
+        TextFieldDecorator { field ->
             // The inner field holds focus, the cursor and the keyboard connection, so it is always composed.
             FieldFrame(look, size, icon) {
                 if (state.text.isEmpty()) Placeholder(placeholder)
                 Box(Modifier.fillMaxWidth()) { field() }
             }
-        },
-    )
+        }
+    if (secure) {
+        BasicSecureTextField(
+            state,
+            modifier,
+            onKeyboardAction = onKeyboardAction,
+            interactionSource = source,
+            cursorBrush = cursor,
+            decorator = decorator,
+            keyboardOptions = keyboardOptions,
+            textStyle = textStyle,
+        )
+    } else {
+        BasicTextField(
+            state,
+            modifier,
+            textStyle = textStyle,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = onKeyboardAction,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            interactionSource = source,
+            cursorBrush = cursor,
+            decorator = decorator,
+        )
+    }
 }
 
 /** The field's look with fixed text, for the catalogue and for fields that open an overlay on Select. */

@@ -1,0 +1,202 @@
+package rs.bonge.tvbrowser.history
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import rs.bonge.tvbrowser.R
+import rs.bonge.tvbrowser.browser.SCRIM_ALPHA
+import rs.bonge.tvbrowser.design.Palette
+import rs.bonge.tvbrowser.design.SafeArea
+import rs.bonge.tvbrowser.design.Size
+import rs.bonge.tvbrowser.design.Space
+import rs.bonge.tvbrowser.design.components.ActionPanel
+import rs.bonge.tvbrowser.design.components.DayHeading
+import rs.bonge.tvbrowser.design.components.DialogPanel
+import rs.bonge.tvbrowser.design.components.EmptyState
+import rs.bonge.tvbrowser.design.components.ReturnFocus
+import rs.bonge.tvbrowser.design.components.RowSize
+import rs.bonge.tvbrowser.design.components.ScreenTitle
+import rs.bonge.tvbrowser.design.components.TvButton
+import rs.bonge.tvbrowser.design.components.TvRow
+import rs.bonge.tvbrowser.design.components.inert
+import rs.bonge.tvbrowser.design.components.tryFocus
+import rs.bonge.tvbrowser.sites.Site
+import rs.bonge.tvbrowser.sites.iconPainter
+
+/** One visit to a page. A page visited twice is two visits, told apart by [id]. */
+data class Visit(
+    val id: Long,
+    val site: Site,
+)
+
+/** One day of history, newest first, under a heading such as "Today" (SPEC 5.7). */
+data class HistoryDay(
+    val heading: String,
+    val visits: List<Visit>,
+)
+
+data class HistoryState(
+    val days: List<HistoryDay> = emptyList(),
+    /** The visit whose Remove panel is open. */
+    val removing: Long? = null,
+    val confirmClear: Boolean = false,
+)
+
+sealed interface HistoryEvent {
+    data class Open(
+        val site: Site,
+    ) : HistoryEvent
+
+    data class ShowRemove(
+        val visit: Long,
+    ) : HistoryEvent
+
+    data class Remove(
+        val visit: Long,
+    ) : HistoryEvent
+
+    data object AskClear : HistoryEvent
+
+    data class Clear(
+        val confirmed: Boolean,
+    ) : HistoryEvent
+}
+
+/**
+ * History, grouped by day. Back is the host's: it closes the panel or the dialog, then the screen. When the panel or
+ * the dialog closes, focus returns to the row or the button it came from, or to the first row when that is gone.
+ */
+@Composable
+fun HistoryScreen(
+    state: HistoryState,
+    onEvent: (HistoryEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val first = remember { FocusRequester() }
+    val clear = remember { FocusRequester() }
+    val rowFocus = remember { mutableMapOf<Long, FocusRequester>() }
+    val empty = state.days.all { it.visits.isEmpty() }
+    Box(modifier.fillMaxSize().background(Palette.Background)) {
+        Column(Modifier.fillMaxSize().inert(state.confirmClear).padding(SafeArea)) {
+            Row(
+                Modifier.fillMaxWidth().inert(state.removing != null),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ScreenTitle(stringResource(R.string.history))
+                Spacer(Modifier.weight(1f))
+                if (!empty) {
+                    TvButton(
+                        stringResource(R.string.clear_history),
+                        { onEvent(HistoryEvent.AskClear) },
+                        Modifier.focusRequester(clear),
+                        icon = R.drawable.ic_delete,
+                    )
+                }
+            }
+            if (empty) {
+                EmptyState(stringResource(R.string.no_history), Modifier.padding(top = Space.S32))
+            } else {
+                Entries(state, onEvent, first) { rowFocus.getOrPut(it) { FocusRequester() } }
+            }
+        }
+        if (state.confirmClear) ClearDialog(onEvent)
+    }
+    LaunchedEffect(Unit) { if (!empty) first.tryFocus() }
+    ReturnFocus(state.removing) { if (rowFocus[it]?.tryFocus() != true) first.tryFocus() }
+    ReturnFocus(state.confirmClear.takeIf { it }) { clear.tryFocus() }
+}
+
+@Composable
+private fun Entries(
+    state: HistoryState,
+    onEvent: (HistoryEvent) -> Unit,
+    first: FocusRequester,
+    focusFor: (Long) -> FocusRequester,
+) {
+    val firstVisit = state.days.firstNotNullOfOrNull { it.visits.firstOrNull() }?.id
+    LazyColumn(
+        Modifier.width(Size.HistoryColumnWidth),
+        contentPadding = PaddingValues(vertical = Space.S16),
+    ) {
+        state.days.forEach { day ->
+            item(key = "day " + day.heading) { DayHeading(day.heading) }
+            items(day.visits, key = { it.id }) { visit ->
+                val site = visit.site
+                val modifier =
+                    Modifier
+                        .focusRequester(focusFor(visit.id))
+                        .then(if (visit.id == firstVisit) Modifier.focusRequester(first) else Modifier)
+                Column {
+                    // While the Remove panel is open, only the panel takes focus.
+                    Box(Modifier.inert(state.removing != null)) {
+                        TvRow(
+                            site.title,
+                            { onEvent(HistoryEvent.Open(site)) },
+                            modifier,
+                            icon = site.iconPainter(),
+                            tintIcon = site.icon == null,
+                            detail = site.domain,
+                            onLongClick = { onEvent(HistoryEvent.ShowRemove(visit.id)) },
+                        )
+                    }
+                    if (state.removing == visit.id) RemovePanel(visit.id, onEvent)
+                }
+            }
+        }
+    }
+}
+
+/** Long-press on a row offers Remove, in the action panel below the row (SPEC 5.7). */
+@Composable
+private fun RemovePanel(
+    visit: Long,
+    onEvent: (HistoryEvent) -> Unit,
+) {
+    val remove = remember { FocusRequester() }
+    ActionPanel(Modifier.padding(start = Space.S48, top = Space.S4, bottom = Space.S8)) {
+        TvRow(
+            stringResource(R.string.remove),
+            { onEvent(HistoryEvent.Remove(visit)) },
+            Modifier.focusRequester(remove),
+            rowSize = RowSize.Action,
+            icon = painterResource(R.drawable.ic_delete),
+        )
+    }
+    LaunchedEffect(visit) { remove.tryFocus() }
+}
+
+@Composable
+private fun ClearDialog(onEvent: (HistoryEvent) -> Unit) {
+    val cancel = remember { FocusRequester() }
+    Box(
+        Modifier.fillMaxSize().background(Palette.Background.copy(alpha = SCRIM_ALPHA)),
+        contentAlignment = Alignment.Center,
+    ) {
+        DialogPanel(stringResource(R.string.clear_history_question), stringResource(R.string.clear_history_text)) {
+            TvButton(stringResource(R.string.cancel), {
+                onEvent(HistoryEvent.Clear(confirmed = false))
+            }, Modifier.focusRequester(cancel))
+            TvButton(stringResource(R.string.clear), { onEvent(HistoryEvent.Clear(confirmed = true)) })
+        }
+    }
+    // Cancel takes focus, so a stray Select does not wipe history.
+    LaunchedEffect(Unit) { cancel.tryFocus() }
+}
