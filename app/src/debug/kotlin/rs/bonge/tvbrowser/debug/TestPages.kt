@@ -1,27 +1,37 @@
-package rs.bonge.tvbrowser.start
+package rs.bonge.tvbrowser.debug
 
-import rs.bonge.tvbrowser.browser.BrowserHost
+import android.content.Context
+import android.content.Intent
+import rs.bonge.tvbrowser.MainActivity
 
-/** What the stage 1 site picker offers: the test sites of SPEC section 18 and pages that probe the engine. */
+/** The debug menu's test pages: the test sites of SPEC section 18 and pages that probe the engine. */
 sealed interface TestPage {
     val title: String
 
-    fun openIn(host: BrowserHost)
+    /** Opens the page in the browser, over the start screen. */
+    fun intent(context: Context): Intent
 
     data class Site(
         override val title: String,
         val url: String,
     ) : TestPage {
-        override fun openIn(host: BrowserHost) = host.open(url)
+        override fun intent(context: Context) = browserIntent(context).putExtra(MainActivity.EXTRA_DEBUG_URL, url)
     }
 
     data class Html(
         override val title: String,
         val html: String,
     ) : TestPage {
-        override fun openIn(host: BrowserHost) = host.openHtml(html)
+        override fun intent(context: Context) = browserIntent(context).putExtra(MainActivity.EXTRA_DEBUG_HTML, html)
     }
 }
+
+// The browser already open below the debug menu takes the page, instead of a second one opening.
+private fun browserIntent(context: Context) =
+    Intent(
+        context,
+        MainActivity::class.java,
+    ).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
 val testPages =
     listOf(
@@ -79,6 +89,26 @@ val testPages =
             <script>
               document.getElementById("scheme").textContent =
                 "prefers-color-scheme: " + (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+            </script>
+            """.trimIndent(),
+        ),
+        TestPage.Html(
+            "Background",
+            // Logs a tick a second and plays a silent video, to see both stop while the app is away (C11).
+            """
+            <video id="video" muted autoplay width="320" height="180"></video>
+            <p id="ticks"></p>
+            <script>
+              const canvas = document.createElement("canvas");
+              const video = document.getElementById("video");
+              video.srcObject = canvas.captureStream(1);
+              let ticks = 0;
+              setInterval(() => {
+                ticks++;
+                canvas.getContext("2d").fillRect(0, 0, ticks % 300, 10);
+                document.getElementById("ticks").textContent = ticks;
+                tvBrowser.postMessage(`page tick ${'$'}{ticks}, video ${'$'}{video.paused ? "paused" : "playing"}`);
+              }, 1000);
             </script>
             """.trimIndent(),
         ),

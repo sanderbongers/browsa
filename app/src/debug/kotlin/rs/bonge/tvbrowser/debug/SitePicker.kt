@@ -1,4 +1,4 @@
-package rs.bonge.tvbrowser.start
+package rs.bonge.tvbrowser.debug
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +16,7 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import rs.bonge.tvbrowser.design.Palette
 
-/** Stands in for the start screen during stage 1, until task 2.8 builds it. */
+/** The debug menu's list of test pages. */
 @Composable
 fun SitePicker(
     onOpen: (TestPage) -> Unit,

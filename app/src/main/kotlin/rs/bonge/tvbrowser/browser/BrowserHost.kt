@@ -3,6 +3,7 @@ package rs.bonge.tvbrowser.browser
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
 import android.view.ViewGroup
@@ -19,10 +20,23 @@ import androidx.webkit.WebViewFeature
 
 internal const val TAG = "TvBrowser"
 
-/** Owns the activity's WebView: creates it, replaces it when its renderer dies, and destroys it with the activity. */
+// A reserved name (RFC 2606) that no real site has: WebView reports drawn pages under it.
+private const val DRAWN_PAGE_ORIGIN = "https://tvbrowser.invalid/"
+private const val PAUSE_MEDIA = "window.tvBrowserPauseMedia && tvBrowserPauseMedia()"
+private const val MAX_SAVED_STATE = 256 * 1024
+private const val KEY_PAGE = "page"
+private const val KEY_FIRST = "firstHistoryIndex"
+private const val KEY_CURRENT = "currentHistoryIndex"
+
+/**
+ * Owns the activity's WebView: creates it, replaces it when its renderer dies, pauses it while the app is away, saves
+ * and restores its history, and destroys it with the activity (SPEC 11.2).
+ */
 class BrowserHost(
     private val context: Context,
     private val onRemoteKey: (KeyEvent) -> Boolean,
+    /** A page finished loading, for Continue (SPEC 8.4). */
+    private val onPageLoaded: (url: String, title: String) -> Unit,
 ) {
     private val script =
         context.assets
@@ -33,7 +47,14 @@ class BrowserHost(
 
     var progress by mutableIntStateOf(100)
         private set
+
+    /** Whether the page is on screen, as the back stack decides. */
     var showingPage by mutableStateOf(false)
+
+    /** The address of the page in the WebView, which stays loaded while other screens show. */
+    var pageUrl by mutableStateOf<String?>(null)
+        private set
+    var pageTitle by mutableStateOf("")
         private set
     var crashedUrl by mutableStateOf<String?>(null)
         private set
@@ -45,30 +66,81 @@ class BrowserHost(
     // Where the page opened from the start screen entered the history, or null until it has. Back from there returns
     // to the start screen. A reload or a replaced entry adds no index, so it is read when the history changes.
     private var firstHistoryIndex: Int? = null
+    private var paused = false
 
     val acceptsPageKeys get() = showingPage && crashedUrl == null
 
     fun open(url: String) {
-        showPage()
+        startPage()
         webView.loadUrl(url)
     }
 
-    /** Shows [html] as if it came from example.com, so it has a web origin and the page script runs in it. */
+    /**
+     * Shows [html] under [DRAWN_PAGE_ORIGIN], so it has a web origin and the page script runs in it, but is never taken
+     * for a page to return to.
+     */
     fun openHtml(html: String) {
-        showPage()
-        webView.loadDataWithBaseURL("https://example.com/", html, "text/html", "utf-8", null)
+        startPage()
+        webView.loadDataWithBaseURL(DRAWN_PAGE_ORIGIN, html, "text/html", "utf-8", null)
     }
 
-    /** Back on a page: one step back in its history, then the start screen (SPEC 4.3). */
-    fun back() {
+    /**
+     * Back on a page: one step back in its history. False on the first page, where Back returns to the start screen
+     * and the page stays loaded for Continue (SPEC 4.3).
+     */
+    fun back(): Boolean {
         val first = firstHistoryIndex
         if (crashedUrl == null && first != null && webView.copyBackForwardList().currentIndex > first) {
             webView.goBack()
-        } else {
-            if (first == null) webView.stopLoading()
-            crashedUrl = null
-            showingPage = false
+            return true
         }
+        if (first == null) webView.stopLoading()
+        crashedUrl = null
+        return false
+    }
+
+    /** Pauses media, the page and its timers while the app is not on screen (C11). */
+    fun pause() {
+        if (paused) return
+        paused = true
+        webView.evaluateJavascript(PAUSE_MEDIA, null)
+        webView.onPause()
+        webView.pauseTimers()
+    }
+
+    fun resume() {
+        if (!paused) return
+        paused = false
+        webView.resumeTimers()
+        webView.onResume()
+    }
+
+    /**
+     * Saves the page's history from where it was opened, without forward entries, if the WebView can keep it under
+     * [MAX_SAVED_STATE]: the whole saved state must stay under Android's 1 MB limit.
+     */
+    fun saveState(out: Bundle) {
+        val first = firstHistoryIndex ?: return
+        if (crashedUrl != null || !WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE)) return
+        val page = Bundle()
+        WebViewCompat.saveState(webView, page, MAX_SAVED_STATE, false)
+        if (page.isEmpty) return
+        out.putBundle(KEY_PAGE, page)
+        out.putInt(KEY_FIRST, first)
+        out.putInt(KEY_CURRENT, webView.copyBackForwardList().currentIndex)
+    }
+
+    /** Restores what [saveState] saved after the process was killed, and returns whether a page came back. */
+    fun restoreState(saved: Bundle): Boolean {
+        val page = saved.getBundle(KEY_PAGE) ?: return false
+        val restored = webView.restoreState(page) ?: return false
+        // Known now, so Continue returns to the restored page instead of loading it again.
+        pageUrl = restored.currentItem?.url?.takeIf(::isWebAddress)
+        pageTitle = restored.currentItem?.title.orEmpty()
+        // Entries that did not fit were dropped from the oldest end, which moves the first page's place.
+        val dropped = saved.getInt(KEY_CURRENT) + 1 - restored.size
+        firstHistoryIndex = (saved.getInt(KEY_FIRST) - dropped).coerceAtLeast(0)
+        return true
     }
 
     fun retry() {
@@ -82,9 +154,8 @@ class BrowserHost(
 
     fun destroy() = discard(webView)
 
-    private fun showPage() {
+    private fun startPage() {
         crashedUrl = null
-        showingPage = true
         firstHistoryIndex = null
     }
 
@@ -113,6 +184,10 @@ class BrowserHost(
             Log.d(TAG, "WebView created, document start script supported: $documentStartScript")
         }
 
+    // about:blank and pages the app draws are not pages to return to.
+    private fun isWebAddress(url: String) =
+        (url.startsWith("https://") || url.startsWith("http://")) && !url.startsWith(DRAWN_PAGE_ORIGIN)
+
     private fun discard(view: WebView) {
         // Without this, what Compose focuses next works but is not drawn as focused (seen after chrome://crash).
         view.clearFocus()
@@ -126,9 +201,19 @@ class BrowserHost(
             url: String?,
             isReload: Boolean,
         ) {
-            if (view === webView && firstHistoryIndex == null) {
-                firstHistoryIndex = view.copyBackForwardList().currentIndex
-            }
+            if (view !== webView) return
+            if (firstHistoryIndex == null) firstHistoryIndex = view.copyBackForwardList().currentIndex
+            pageUrl = url?.takeIf(::isWebAddress)
+            pageTitle = view.title.orEmpty()
+        }
+
+        override fun onPageFinished(
+            view: WebView,
+            url: String?,
+        ) {
+            if (view !== webView || url == null) return
+            pageTitle = view.title.orEmpty()
+            if (isWebAddress(url)) onPageLoaded(url, pageTitle.ifEmpty { url })
         }
 
         override fun onPageStarted(
@@ -151,6 +236,10 @@ class BrowserHost(
             if (current) {
                 crashedUrl = url ?: "about:blank"
                 progress = 100
+                // The new WebView is blank, so Continue must load the page again instead of showing it.
+                pageUrl = null
+                pageTitle = ""
+                firstHistoryIndex = null
                 webView = createWebView()
             }
             return true
@@ -163,6 +252,13 @@ class BrowserHost(
             newProgress: Int,
         ) {
             if (view === webView) progress = newProgress
+        }
+
+        override fun onReceivedTitle(
+            view: WebView,
+            title: String?,
+        ) {
+            if (view === webView) pageTitle = title.orEmpty()
         }
     }
 }
