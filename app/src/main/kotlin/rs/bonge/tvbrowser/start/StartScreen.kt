@@ -79,6 +79,8 @@ data class StartState(
     /** The bookmark being renamed. */
     val renaming: Int? = null,
     val voiceAvailable: Boolean = true,
+    /** Until the bookmarks are read, so the empty state does not flash when the app opens. */
+    val loading: Boolean = false,
 )
 
 sealed interface StartEvent {
@@ -89,6 +91,9 @@ sealed interface StartEvent {
     data object History : StartEvent
 
     data object Settings : StartEvent
+
+    /** The Continue tile. */
+    data object Continue : StartEvent
 
     data class Open(
         val site: Site,
@@ -153,7 +158,9 @@ fun StartScreen(
             // The tile row's own padding leaves room for a focused tile's growth and shadow.
             Spacer(Modifier.height(Size.TileRowTop - TileRowPadding))
             if (state.continueWith == null && state.bookmarks.isEmpty()) {
-                EmptyState(stringResource(R.string.no_bookmarks), Modifier.padding(horizontal = Space.S48))
+                if (!state.loading) {
+                    EmptyState(stringResource(R.string.no_bookmarks), Modifier.padding(horizontal = Space.S48))
+                }
             } else {
                 Tiles(state, onEvent, { tileFocus.getOrPut(it) { FocusRequester() } }) { index, rect ->
                     tileBounds[index] = rect
@@ -264,7 +271,7 @@ private fun Tiles(
                     stringResource(R.string.continue_tile, site.title),
                     site.iconPainter(),
                     site.tint,
-                    onClick = { onEvent(StartEvent.Open(site)) },
+                    onClick = { onEvent(StartEvent.Continue) },
                     onLongClick = {},
                 )
             }

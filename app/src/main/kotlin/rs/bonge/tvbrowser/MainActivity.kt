@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -14,18 +15,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import rs.bonge.tvbrowser.browser.BrowserHost
 import rs.bonge.tvbrowser.browser.BrowserScreen
@@ -42,15 +40,17 @@ import rs.bonge.tvbrowser.navigation.Screen
 import rs.bonge.tvbrowser.navigation.rememberBackStack
 import rs.bonge.tvbrowser.settings.SettingsScreen
 import rs.bonge.tvbrowser.settings.SettingsState
-import rs.bonge.tvbrowser.sites.Site
+import rs.bonge.tvbrowser.sites.siteOf
 import rs.bonge.tvbrowser.start.StartEvent
 import rs.bonge.tvbrowser.start.StartScreen
-import rs.bonge.tvbrowser.start.StartState
+import rs.bonge.tvbrowser.start.StartViewModel
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var settings: SettingsStore
+
+    private val start: StartViewModel by viewModels()
 
     private lateinit var host: BrowserHost
     private lateinit var cursor: Cursor
@@ -74,7 +74,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             TvBrowserTheme {
                 val backStack = rememberBackStack()
-                SideEffect { host.showingPage = backStack.last() == Screen.Browsing }
+                // Read here, because a read inside SideEffect does not run it again when the stack changes.
+                val showingPage = backStack.last() == Screen.Browsing
+                SideEffect { host.showingPage = showingPage }
                 LaunchedEffect(Unit) {
                     // After the process was killed with a page open whose history could not be saved: the last page.
                     if (backStack.last() == Screen.Browsing && !restored) {
@@ -100,15 +102,22 @@ class MainActivity : ComponentActivity() {
     ) {
         when (screen) {
             Screen.Start -> {
-                val lastPage by remember { settings.settings.map { it.lastPage } }.collectAsStateWithLifecycle(null)
-                val open =
-                    host.pageUrl?.let { siteOf(it, host.pageTitle) } ?: lastPage?.let { siteOf(it.url, it.title) }
-                // Bookmarks, search and voice come with tasks 2.8 to 2.13.
-                StartScreen(StartState(continueWith = open), onEvent = { event ->
+                val stored by start.state.collectAsStateWithLifecycle()
+                // The page still loaded, or the last one when the app has just started.
+                val open = host.pageUrl?.let { siteOf(it, host.pageTitle) } ?: stored.continueWith
+                // Search, voice and the bookmark actions come with tasks 2.9 to 2.13.
+                StartScreen(stored.copy(continueWith = open), onEvent = { event ->
+                    // While this screen fades out it still has focus, and a second press must not open a page twice.
+                    if (backStack.last() != Screen.Start) return@StartScreen
                     when (event) {
+                        StartEvent.Continue -> {
+                            // The loaded page is shown as it was left, with its history.
+                            if (host.pageUrl == null) open?.let { openPage(it.url) }
+                            backStack.add(Screen.Browsing)
+                        }
+
                         is StartEvent.Open -> {
-                            // Continue returns to the page still loaded, others load.
-                            if (event.site.url != host.pageUrl) host.open(event.site.url)
+                            openPage(event.site.url)
                             backStack.add(Screen.Browsing)
                         }
 
@@ -139,6 +148,11 @@ class MainActivity : ComponentActivity() {
                 SettingsScreen(SettingsState(version = BuildConfig.VERSION_NAME), onEvent = {})
             }
         }
+    }
+
+    private fun openPage(url: String) {
+        cursor.reset()
+        host.open(url)
     }
 
     private fun goBack(backStack: SnapshotStateList<Screen>) {
@@ -228,12 +242,4 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_DEBUG_URL = "rs.bonge.tvbrowser.DEBUG_URL"
         const val EXTRA_DEBUG_HTML = "rs.bonge.tvbrowser.DEBUG_HTML"
     }
-}
-
-private fun siteOf(
-    url: String,
-    title: String,
-): Site {
-    val domain = url.toUri().host?.removePrefix("www.") ?: url
-    return Site(title = title.ifEmpty { domain }, domain = domain, url = url)
 }

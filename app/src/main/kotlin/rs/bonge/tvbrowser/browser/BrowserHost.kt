@@ -35,7 +35,7 @@ private const val KEY_CURRENT = "currentHistoryIndex"
 class BrowserHost(
     private val context: Context,
     private val onRemoteKey: (KeyEvent) -> Boolean,
-    /** A page finished loading, for Continue (SPEC 8.4). */
+    /** A page finished loading, for Continue (SPEC 8.4). The title is empty when the page has none. */
     private val onPageLoaded: (url: String, title: String) -> Unit,
 ) {
     private val script =
@@ -167,6 +167,8 @@ class BrowserHost(
                 ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            // By default a page shown again scrolls to its first link, which gets the focus.
+            settings.setNeedInitialFocus(false)
             webViewClient = Client()
             webChromeClient = ChromeClient()
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -213,7 +215,7 @@ class BrowserHost(
         ) {
             if (view !== webView || url == null) return
             pageTitle = view.title.orEmpty()
-            if (isWebAddress(url)) onPageLoaded(url, pageTitle.ifEmpty { url })
+            if (isWebAddress(url)) onPageLoaded(url, pageTitle)
         }
 
         override fun onPageStarted(
