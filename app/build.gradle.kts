@@ -18,6 +18,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -59,6 +60,11 @@ android {
     }
 }
 
+ksp {
+    // Room writes each database version's schema here, for migrations and their tests.
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 kotlin {
     compilerOptions {
         allWarningsAsErrors = true
@@ -70,11 +76,22 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.room3.runtime)
     implementation(libs.androidx.tv.material)
     implementation(libs.androidx.webkit)
     implementation(libs.hilt.android)
 
     ksp(libs.hilt.compiler)
+    ksp(libs.androidx.room3.compiler)
+
+    // The JVM build of the bundled SQLite carries native libraries for the host, so Room runs in unit tests.
+    testImplementation(libs.androidx.sqlite.bundled.jvm)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 
     constraints {
         // Hilt 2.61 reads Kotlin metadata only up to 2.4 (google/dagger#5415).
