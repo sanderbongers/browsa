@@ -15,8 +15,8 @@ fun ComposeTestRule.press(
 ) = repeat(times) { onRoot().performKeyInput { pressKey(key) } }
 
 /**
- * Leaves touch mode, where buttons take no focus and a TV never is. The compose rule turns it on when it starts, so this
- * rule goes inside it, and what is tested is shown after both.
+ * Leaves touch mode, where buttons take no focus and a TV never is. The compose rule turns it on when it starts, so
+ * this rule goes inside it, and what is tested is shown after both.
  */
 class RemoteRule : ExternalResource() {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()

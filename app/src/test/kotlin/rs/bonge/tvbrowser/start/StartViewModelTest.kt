@@ -3,27 +3,24 @@ package rs.bonge.tvbrowser.start
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import rs.bonge.tvbrowser.ViewModelRule
 import rs.bonge.tvbrowser.data.bookmarks.BookmarkDatabase
 import rs.bonge.tvbrowser.data.settings.LastPage
 import rs.bonge.tvbrowser.data.settings.SettingsStore
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class StartViewModelTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @get:Rule
+    val models = ViewModelRule()
 
     private val database =
         Room
@@ -32,12 +29,9 @@ class StartViewModelTest {
             .build()
     private val dao = database.bookmarks()
 
-    @Before
-    fun setMain() = Dispatchers.setMain(UnconfinedTestDispatcher())
-
     @After
     fun close() {
-        Dispatchers.resetMain()
+        models.stop()
         database.close()
     }
 
@@ -51,7 +45,7 @@ class StartViewModelTest {
     @Test
     fun isLoadingUntilTheDataIsRead() =
         runTest {
-            val viewModel = StartViewModel(dao, settings())
+            val viewModel = models.track(StartViewModel(dao, settings()))
             assertEquals(StartState(loading = true), viewModel.state.value)
             assertEquals(StartState(), viewModel.state.first { !it.loading })
         }
@@ -61,7 +55,7 @@ class StartViewModelTest {
         runTest {
             dao.add("https://nos.nl/", "NOS", 1)
             val bnr = dao.add("https://www.bnr.nl/", "", 2)
-            val viewModel = StartViewModel(dao, settings())
+            val viewModel = models.track(StartViewModel(dao, settings()))
             val before = viewModel.state.first { !it.loading }
             assertEquals(listOf("NOS", "bnr.nl"), before.bookmarks.map { it.title })
             assertEquals(null, before.continueWith)
@@ -75,7 +69,7 @@ class StartViewModelTest {
         runTest {
             val settings = settings()
             settings.setLastPage(LastPage("https://nos.nl/nieuws", "Nieuws"))
-            val state = StartViewModel(dao, settings).state.first { !it.loading }
+            val state = models.track(StartViewModel(dao, settings)).state.first { !it.loading }
             assertEquals("https://nos.nl/nieuws", state.continueWith?.url)
             assertEquals("Nieuws", state.continueWith?.title)
         }
@@ -85,7 +79,7 @@ class StartViewModelTest {
         runTest {
             val settings = settings()
             settings.setLastPage(LastPage("https://www.nos.nl/nieuws", ""))
-            val state = StartViewModel(dao, settings).state.first { !it.loading }
+            val state = models.track(StartViewModel(dao, settings)).state.first { !it.loading }
             assertEquals("nos.nl", state.continueWith?.title)
         }
 }

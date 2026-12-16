@@ -4,21 +4,17 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import rs.bonge.tvbrowser.ViewModelRule
 import rs.bonge.tvbrowser.data.bookmarks.BookmarkDatabase
 import rs.bonge.tvbrowser.data.history.HistoryDatabase
 import rs.bonge.tvbrowser.data.settings.SearchEngine
@@ -29,6 +25,9 @@ import java.io.IOException
 class AddressViewModelTest {
     @get:Rule val folder = TemporaryFolder()
 
+    @get:Rule
+    val models = ViewModelRule()
+
     private val bookmarkDatabase =
         Room.inMemoryDatabaseBuilder<BookmarkDatabase>().setDriver(BundledSQLiteDriver()).build()
     private val historyDatabase =
@@ -37,12 +36,9 @@ class AddressViewModelTest {
     private val history = historyDatabase.history()
     private val asked = mutableListOf<String>()
 
-    @Before
-    fun setMain() = Dispatchers.setMain(UnconfinedTestDispatcher())
-
     @After
     fun close() {
-        Dispatchers.resetMain()
+        models.stop()
         bookmarkDatabase.close()
         historyDatabase.close()
     }
@@ -59,10 +55,12 @@ class AddressViewModelTest {
         answer: suspend (String) -> List<String> = { listOf("engine") },
     ): AddressViewModel {
         val model =
-            AddressViewModel(bookmarks, history, settings) { url ->
-                asked += url
-                answer(url)
-            }
+            models.track(
+                AddressViewModel(bookmarks, history, settings) { url ->
+                    asked += url
+                    answer(url)
+                },
+            )
         backgroundScope.launch { model.state.collect {} }
         return model
     }

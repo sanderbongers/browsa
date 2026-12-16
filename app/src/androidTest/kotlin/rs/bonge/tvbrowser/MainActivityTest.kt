@@ -16,8 +16,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The way from the start screen to a page and back, with the app's own data, so only for an emulator. The page is a port
- * nothing listens on: whether it shows does not depend on the network.
+ * The way from the start screen to a page and back, with the app's own data, so only for an emulator. The page is a
+ * port nothing listens on: whether it shows does not depend on the network.
  */
 class MainActivityTest {
     @get:Rule(order = 0)

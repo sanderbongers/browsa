@@ -26,8 +26,8 @@ fun likePattern(typed: String): String {
 }
 
 /**
- * Whether a page matches what was typed by the rules of [HistoryDao.suggest], except that the "https://" and "www." most
- * addresses start with count only when typed. Otherwise "h" and "w" would match nearly every page.
+ * Whether a page matches what was typed by the rules of [HistoryDao.suggest], except that the "https://" and "www."
+ * most addresses start with count only when typed. Otherwise "h" and "w" would match nearly every page.
  */
 fun matchesTyped(
     typed: String,
