@@ -3,7 +3,6 @@
     <string name="app_name">TV browser</string>
     <string name="page_crashed">Page crashed</string>
     <string name="retry">Retry</string>
-    <string name="long_press_marker">Long press</string>
 
     <!-- Start screen (SPEC 5.1) -->
     <string name="search_hint">Search or type a web address</string>

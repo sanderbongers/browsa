@@ -12,12 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -39,8 +36,8 @@ import rs.bonge.tvbrowser.data.settings.SettingsStore
 import rs.bonge.tvbrowser.design.TvBrowserTheme
 import rs.bonge.tvbrowser.history.HistoryScreen
 import rs.bonge.tvbrowser.history.HistoryState
+import rs.bonge.tvbrowser.navigation.Navigator
 import rs.bonge.tvbrowser.navigation.Screen
-import rs.bonge.tvbrowser.navigation.rememberBackStack
 import rs.bonge.tvbrowser.settings.SettingsScreen
 import rs.bonge.tvbrowser.settings.SettingsState
 import rs.bonge.tvbrowser.sites.siteOf
@@ -56,13 +53,14 @@ class MainActivity : ComponentActivity() {
     private val start: StartViewModel by viewModels()
     private val address: AddressViewModel by viewModels()
 
+    private lateinit var navigator: Navigator
     private lateinit var host: BrowserHost
     private lateinit var cursor: Cursor
     private val keyCounter = if (BuildConfig.DEBUG) KeyCounter() else null
     private val selectKey =
         SelectKey(
             onShortPress = { cursor.tap() },
-            onLongPress = { host.markLongPress() },
+            onLongPress = { navigator.toggleControls() },
         )
 
     // A debug test page to open, from the intent that started or reached the activity.
@@ -71,45 +69,36 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        host = BrowserHost(this, onRemoteKey = ::handlePageKey, onPageLoaded = ::rememberPage)
+        navigator = Navigator.restore(savedInstanceState)
+        host = BrowserHost(this, navigator, onRemoteKey = ::handlePageKey, onPageLoaded = ::rememberPage)
         cursor = Cursor(host, resources.displayMetrics.density)
         val restored = savedInstanceState?.let(host::restoreState) == true
         if (savedInstanceState == null) debugIntent = intent
         setContent {
             TvBrowserTheme {
-                val backStack = rememberBackStack()
-                var typing by rememberSaveable { mutableStateOf(false) }
-                // Read here, because a read inside SideEffect does not run it again when the stack changes.
-                val showingPage = backStack.last() == Screen.Browsing
-                SideEffect { host.showingPage = showingPage }
                 LaunchedEffect(Unit) {
                     // After the process was killed with a page open whose history could not be saved: the last page.
-                    if (backStack.last() == Screen.Browsing && !restored) {
+                    if (Screen.Browsing in navigator.backStack && !restored) {
                         val page = settings.settings.first().lastPage
-                        if (page != null) host.open(page.url) else backStack.removeAt(backStack.lastIndex)
+                        if (page != null) host.open(page.url) else navigator.showStart()
                     }
                 }
-                LaunchedEffect(debugIntent) { debugIntent?.let { openDebugPage(it, backStack) } }
-                BrowserScreen(host, cursor, keyCounter)
+                LaunchedEffect(debugIntent) { debugIntent?.let(::openDebugPage) }
+                BrowserScreen(host, navigator, cursor, settings, keyCounter)
                 NavDisplay(
-                    backStack = backStack,
-                    onBack = { goBack(backStack) },
-                    entryProvider = { screen ->
-                        NavEntry(screen) { Content(screen, backStack, typing, onType = { typing = true }) }
-                    },
+                    backStack = navigator.backStack,
+                    onBack = ::goBack,
+                    entryProvider = { screen -> NavEntry(screen) { Content(screen) } },
                 )
-                if (typing) {
+                navigator.typing?.let { current ->
                     Address(
                         address,
+                        current,
                         onOpen = { url ->
                             // A second press can arrive before the overlay is gone.
-                            if (typing) {
-                                typing = false
-                                openPage(url)
-                                backStack.add(Screen.Browsing)
-                            }
+                            if (navigator.typing != null) openPage(url)
                         },
-                        onClose = { typing = false },
+                        onClose = ::goBack,
                     )
                 }
             }
@@ -117,44 +106,37 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Content(
-        screen: Screen,
-        backStack: SnapshotStateList<Screen>,
-        typing: Boolean,
-        onType: () -> Unit,
-    ) {
+    private fun Content(screen: Screen) {
         when (screen) {
             Screen.Start -> {
                 val stored by start.state.collectAsStateWithLifecycle()
                 // The page still loaded, or the last one when the app has just started.
                 val open = host.pageUrl?.let { siteOf(it, host.pageTitle) } ?: stored.continueWith
-                val covered = typing || backStack.last() != Screen.Start
+                val covered = !navigator.inFront(Screen.Start)
                 // Voice and the bookmark actions come with tasks 2.10 to 2.13.
                 StartScreen(stored.copy(continueWith = open, covered = covered), onEvent = { event ->
                     // While this screen fades out it still has focus, and a second press must not open a page twice.
-                    if (backStack.last() != Screen.Start) return@StartScreen
+                    if (!navigator.inFront(Screen.Start)) return@StartScreen
                     when (event) {
                         StartEvent.Search -> {
-                            onType()
+                            navigator.type()
                         }
 
                         StartEvent.Continue -> {
                             // The loaded page is shown as it was left, with its history.
-                            if (host.pageUrl == null) open?.let { openPage(it.url) }
-                            backStack.add(Screen.Browsing)
+                            if (host.pageUrl == null) open?.let { openPage(it.url) } else navigator.showPage()
                         }
 
                         is StartEvent.Open -> {
                             openPage(event.site.url)
-                            backStack.add(Screen.Browsing)
                         }
 
                         StartEvent.History -> {
-                            backStack.add(Screen.History)
+                            navigator.show(Screen.History)
                         }
 
                         StartEvent.Settings -> {
-                            backStack.add(Screen.Settings)
+                            navigator.show(Screen.Settings)
                         }
 
                         else -> {}
@@ -180,18 +162,13 @@ class MainActivity : ComponentActivity() {
 
     private fun openPage(url: String) {
         cursor.reset()
-        host.open(url)
+        if (navigator.showingPage) host.openFromPage(url) else host.open(url)
+        navigator.showPage()
     }
 
-    private fun goBack(backStack: SnapshotStateList<Screen>) {
-        if (backStack.last() == Screen.Browsing && host.back()) return
-        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-    }
+    private fun goBack() = navigator.back(host::back)
 
-    private fun openDebugPage(
-        intent: Intent,
-        backStack: SnapshotStateList<Screen>,
-    ) {
+    private fun openDebugPage(intent: Intent) {
         if (!BuildConfig.DEBUG) return
         val url = intent.getStringExtra(EXTRA_DEBUG_URL)
         val html = intent.getStringExtra(EXTRA_DEBUG_HTML)
@@ -199,8 +176,7 @@ class MainActivity : ComponentActivity() {
         keyCounter?.reset()
         cursor.reset()
         if (url != null) host.open(url) else host.openHtml(html!!)
-        backStack.clear()
-        backStack.addAll(listOf(Screen.Start, Screen.Browsing))
+        navigator.showPage()
         debugIntent = null
     }
 
@@ -228,6 +204,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        navigator.save(outState)
         host.saveState(outState)
     }
 
@@ -235,19 +212,21 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (handlePageKey(event)) return true
-        if (host.showingPage) keyCounter?.count(event)
+        if (navigator.showingPage) keyCounter?.count(event)
         return super.dispatchKeyEvent(event)
     }
 
     // On a page the D-pad moves the cursor, and Select taps only after a press is told from a long press (SPEC 4.2).
+    // With the controls open, only holding Select is taken, which closes them.
     // Keys arrive here before the keyboard app while it is hidden (PageWebView). While it shows, the page gets them.
     private fun handlePageKey(event: KeyEvent): Boolean {
+        if (navigator.controls && event.isSelect()) return selectKey.handle(event, onPage = false)
         if (!host.acceptsPageKeys) return false
         if (host.webView.keyboardShowing) {
             selectKey.reset()
             return false
         }
-        val handled = if (event.isSelect()) selectKey.handle(event) else cursor.handle(event)
+        val handled = if (event.isSelect()) selectKey.handle(event, onPage = true) else cursor.handle(event)
         if (handled) keyCounter?.count(event)
         return handled
     }

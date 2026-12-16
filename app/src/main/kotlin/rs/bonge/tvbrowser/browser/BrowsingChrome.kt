@@ -1,17 +1,32 @@
 package rs.bonge.tvbrowser.browser
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import rs.bonge.tvbrowser.R
+import rs.bonge.tvbrowser.design.Motion
 import rs.bonge.tvbrowser.design.SafeArea
 import rs.bonge.tvbrowser.design.components.AddressHint
 import rs.bonge.tvbrowser.design.components.BarAddress
@@ -21,7 +36,6 @@ import rs.bonge.tvbrowser.design.components.ProgressLine
 import rs.bonge.tvbrowser.design.components.TvIconButton
 import rs.bonge.tvbrowser.design.components.focusWhenShown
 import rs.bonge.tvbrowser.design.components.inert
-import rs.bonge.tvbrowser.design.components.tryFocus
 import rs.bonge.tvbrowser.sites.Site
 import rs.bonge.tvbrowser.sites.iconPainter
 
@@ -86,15 +100,41 @@ fun BrowsingChrome(
     onEvent: (BrowsingEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val rise = with(LocalDensity.current) { Motion.OverlayRise.roundToPx() }
     Box(modifier.fillMaxSize()) {
-        state.progress?.let { ProgressLine(it, Modifier.align(Alignment.TopStart)) }
-        if (state.showHint && !state.showControls) {
+        AnimatedVisibility(
+            state.progress != null,
+            Modifier.align(Alignment.TopStart),
+            enter = EnterTransition.None,
+            exit = fadeOut(Motion.noticeOut()),
+        ) {
+            val fraction by animateFloatAsState(state.progress ?: 1f, label = "progress")
+            ProgressLine(fraction)
+        }
+        AnimatedVisibility(
+            state.showHint && !state.showControls,
+            enter = fadeIn(Motion.noticeIn()),
+            exit = fadeOut(Motion.noticeOut()),
+        ) {
             AddressHint(state.page.site.domain, state.page.secure, Modifier.padding(SafeArea))
         }
-        if (state.showControls) {
-            Controls(state.page, onEvent, Modifier.inert(state.error != null || state.dialog != null).padding(SafeArea))
+        // Gone at once when it closes, because the page takes the focus.
+        AnimatedVisibility(
+            state.showControls,
+            enter = fadeIn(Motion.overlay()) + slideInVertically(Motion.overlay()) { rise },
+            exit = ExitTransition.None,
+        ) {
+            Controls(state.page, onEvent, blocked = state.error != null || state.dialog != null)
         }
-        state.notice?.let { Notice(it, Modifier.align(Alignment.BottomCenter).padding(SafeArea)) }
+        AnimatedContent(
+            state.notice,
+            Modifier.align(Alignment.BottomCenter),
+            transitionSpec = { fadeIn(Motion.noticeIn()) togetherWith fadeOut(Motion.noticeOut()) using null },
+            contentAlignment = Alignment.Center,
+            label = "notice",
+        ) { notice ->
+            if (notice != null) Notice(notice, Modifier.padding(SafeArea))
+        }
         state.error?.let { ErrorOverlay(it, onEvent) }
         state.dialog?.let { PageDialogOverlay(it, onEvent) }
     }
@@ -105,9 +145,10 @@ fun BrowsingChrome(
 private fun Controls(
     page: PageInfo,
     onEvent: (BrowsingEvent) -> Unit,
-    modifier: Modifier,
+    blocked: Boolean,
 ) {
     val address = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
     ControlsBar(
         address = {
             BarAddress(
@@ -119,26 +160,26 @@ private fun Controls(
                 tintIcon = page.site.icon == null,
             )
         },
-        modifier = modifier,
+        modifier = Modifier.onFocusChanged { focused = it.hasFocus }.inert(blocked).padding(SafeArea),
     ) {
         BarButton(R.drawable.ic_arrow_back, R.string.back, page.canGoBack) { onEvent(BrowsingEvent.Back) }
         BarButton(R.drawable.ic_arrow_forward, R.string.forward, page.canGoForward) { onEvent(BrowsingEvent.Forward) }
-        if (page.loading) {
-            BarButton(R.drawable.ic_close, R.string.stop) { onEvent(BrowsingEvent.Stop) }
-        } else {
-            BarButton(R.drawable.ic_refresh, R.string.reload) { onEvent(BrowsingEvent.Reload) }
-        }
-        if (page.bookmarked) {
-            BarButton(R.drawable.ic_bookmark_filled, R.string.bookmarked) { onEvent(BrowsingEvent.ToggleBookmark) }
-        } else {
-            BarButton(R.drawable.ic_bookmark, R.string.bookmark) { onEvent(BrowsingEvent.ToggleBookmark) }
-        }
+        // One button that changes, because a button that is replaced loses the focus.
+        BarButton(
+            if (page.loading) R.drawable.ic_close else R.drawable.ic_refresh,
+            if (page.loading) R.string.stop else R.string.reload,
+        ) { onEvent(if (page.loading) BrowsingEvent.Stop else BrowsingEvent.Reload) }
+        BarButton(
+            if (page.bookmarked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
+            if (page.bookmarked) R.string.bookmarked else R.string.bookmark,
+        ) { onEvent(BrowsingEvent.ToggleBookmark) }
         BarButton(R.drawable.ic_zoom_in, R.string.zoom) { onEvent(BrowsingEvent.Zoom) }
         BarButton(R.drawable.ic_home, R.string.home) { onEvent(BrowsingEvent.Home) }
         BarButton(R.drawable.ic_history, R.string.history) { onEvent(BrowsingEvent.History) }
         BarButton(R.drawable.ic_settings, R.string.settings) { onEvent(BrowsingEvent.Settings) }
     }
-    LaunchedEffect(Unit) { address.focusWhenShown() }
+    // Also when the focused button can no longer be used, as Forward after the page moved on.
+    LaunchedEffect(focused, blocked) { if (!focused && !blocked) address.focusWhenShown() }
 }
 
 @Composable

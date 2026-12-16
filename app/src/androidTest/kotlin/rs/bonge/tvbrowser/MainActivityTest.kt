@@ -1,23 +1,39 @@
 package rs.bonge.tvbrowser
 
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
+import kotlin.concurrent.thread
 
 /**
- * The way from the start screen to a page and back, with the app's own data, so only for an emulator. The page is a
- * port nothing listens on: whether it shows does not depend on the network.
+ * The way from the start screen to a page and back, with the app's own data, so only for an emulator. Its pages do
+ * not depend on the network: a port nothing listens on, or a server in the test.
  */
 class MainActivityTest {
     @get:Rule(order = 0)
@@ -66,4 +82,138 @@ class MainActivityTest {
         compose.waitForIdle()
         search().assertIsFocused()
     }
+
+    /** A web server on the device, whose pages are titled after their path. It never answers for /silent. */
+    private fun serve(): ServerSocket {
+        val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            try {
+                while (true) answer(server.accept())
+            } catch (_: SocketException) {
+                // The test closed the server.
+            }
+        }
+        return server
+    }
+
+    private fun answer(socket: Socket) {
+        thread(isDaemon = true) {
+            val request =
+                socket
+                    .getInputStream()
+                    .bufferedReader()
+                    .readLine()
+                    .orEmpty()
+            val path = request.split(" ").getOrNull(1)
+            if (path == "/silent") return@thread
+            val head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n"
+            socket.use { it.getOutputStream().write("$head<title>Page $path</title><p>Text".toByteArray()) }
+        }
+    }
+
+    private fun openFromStart(url: String) {
+        ActivityScenario.launch(MainActivity::class.java).onActivity { activity = it }
+        compose.press(Key.DirectionCenter)
+        compose.onNode(hasSetTextAction()).performTextInput(url)
+        compose.onNode(hasSetTextAction()).performImeAction()
+    }
+
+    private fun waitForZoom(percent: Int) =
+        compose.waitUntil(5_000) { compose.runOnUiThread { page().settings.textZoom } == percent }
+
+    /** Holds Select as a remote does: the key repeats, and Android marks one of the repeats as the long press. */
+    private fun holdSelect() {
+        val down = SystemClock.uptimeMillis()
+
+        fun send(
+            action: Int,
+            repeat: Int,
+            flags: Int = 0,
+        ) = InstrumentationRegistry.getInstrumentation().sendKeySync(
+            KeyEvent(
+                down,
+                SystemClock.uptimeMillis(),
+                action,
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                repeat,
+                0,
+                KeyCharacterMap.VIRTUAL_KEYBOARD,
+                0,
+                flags,
+                InputDevice.SOURCE_KEYBOARD,
+            ),
+        )
+        send(KeyEvent.ACTION_DOWN, 0)
+        send(KeyEvent.ACTION_DOWN, 1, KeyEvent.FLAG_LONG_PRESS)
+        compose.waitForIdle()
+        repeat(3) { send(KeyEvent.ACTION_DOWN, 2 + it) }
+        send(KeyEvent.ACTION_UP, 0)
+        compose.waitForIdle()
+    }
+
+    private fun waitForPage(url: String) =
+        compose.waitUntil(10_000) {
+            compose.runOnUiThread { page().url == url && page().progress == 100 && page().isFocused }
+        }
+
+    @Test
+    fun opensTheControlsOverThePageAndGoesBackInOrder(): Unit =
+        serve().use { server ->
+            val first = "http://127.0.0.1:${server.localPort}/first"
+            // Another site, for the zoom.
+            val second = "http://localhost:${server.localPort}/second"
+            openFromStart(first)
+            waitForPage(first)
+
+            // Letting go of Select opens nothing, and holding it again closes the controls.
+            holdSelect()
+            val address = compose.onNodeWithText("Page /first")
+            address.assertIsFocused()
+            assertEquals(View.VISIBLE, page().visibility)
+            compose.onNode(hasSetTextAction()).assertDoesNotExist()
+            holdSelect()
+            address.assertDoesNotExist()
+            waitForPage(first)
+
+            // Back closes the controls and not the page.
+            holdSelect()
+            compose.onNodeWithContentDescription("Zoom").requestFocus()
+            compose.press(Key.DirectionCenter)
+            compose.onNodeWithText("Zoom 125%").assertExists()
+            waitForZoom(125)
+            back()
+            compose.waitForIdle()
+            address.assertDoesNotExist()
+            waitForPage(first)
+
+            // An address opened from the page can be left for that page.
+            holdSelect()
+            compose.press(Key.DirectionCenter)
+            compose.onNode(hasSetTextAction()).assert(hasText(first))
+            compose.onNode(hasSetTextAction()).performTextInput(second)
+            compose.onNode(hasSetTextAction()).performImeAction()
+            waitForPage(second)
+            waitForZoom(100)
+            back()
+            waitForPage(first)
+            waitForZoom(125)
+            back()
+            compose.waitUntil(5_000) { page().visibility == View.INVISIBLE }
+            compose.waitForIdle()
+            search().assertIsFocused()
+        }
+
+    @Test
+    fun stopsAPageThatDoesNotAnswer(): Unit =
+        serve().use { server ->
+            openFromStart("http://127.0.0.1:${server.localPort}/silent")
+            compose.waitUntil(5_000) { page().isFocused }
+            holdSelect()
+            compose.onAllNodesWithText("127.0.0.1").onFirst().assertExists()
+            compose.onNodeWithContentDescription("Stop").requestFocus()
+            compose.press(Key.DirectionCenter)
+            compose.waitForIdle()
+            holdSelect()
+            compose.onNodeWithContentDescription("Reload").assertExists()
+        }
 }

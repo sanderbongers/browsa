@@ -17,6 +17,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import rs.bonge.tvbrowser.navigation.Navigator
+import rs.bonge.tvbrowser.navigation.Screen
 
 internal const val TAG = "TvBrowser"
 
@@ -34,6 +36,7 @@ private const val KEY_CURRENT = "currentHistoryIndex"
  */
 class BrowserHost(
     private val context: Context,
+    private val navigator: Navigator,
     private val onRemoteKey: (KeyEvent) -> Boolean,
     /** A page finished loading, for Continue (SPEC 8.4). The title is empty when the page has none. */
     private val onPageLoaded: (url: String, title: String) -> Unit,
@@ -48,8 +51,9 @@ class BrowserHost(
     var progress by mutableIntStateOf(100)
         private set
 
-    /** Whether the page is on screen, as the back stack decides. */
-    var showingPage by mutableStateOf(false)
+    /** The address opened from the start screen until its page shows, which can take a while. */
+    var openingUrl by mutableStateOf<String?>(null)
+        private set
 
     /** The address of the page in the WebView, which stays loaded while other screens show. */
     var pageUrl by mutableStateOf<String?>(null)
@@ -58,7 +62,13 @@ class BrowserHost(
         private set
     var crashedUrl by mutableStateOf<String?>(null)
         private set
-    var longPresses by mutableIntStateOf(0)
+    var canGoBack by mutableStateOf(false)
+        private set
+    var canGoForward by mutableStateOf(false)
+        private set
+
+    /** Counts the pages that finished loading, for the address hint (SPEC 5.2). */
+    var pagesLoaded by mutableIntStateOf(0)
         private set
     var webView by mutableStateOf(createWebView())
         private set
@@ -68,11 +78,26 @@ class BrowserHost(
     private var firstHistoryIndex: Int? = null
     private var paused = false
 
-    val acceptsPageKeys get() = showingPage && crashedUrl == null
+    /** Whether the remote works the page, with nothing over it. */
+    val acceptsPageKeys get() = navigator.inFront(Screen.Browsing) && crashedUrl == null
 
+    /** The text size of the pages in percent (SPEC 5.3). */
+    var zoom: Int
+        get() = webView.settings.textZoom
+        set(percent) {
+            webView.settings.textZoom = percent
+        }
+
+    /** Opens [url] from the start screen, where Back returns to from it. */
     fun open(url: String) {
         startPage()
+        openingUrl = url
         webView.loadUrl(url)
+    }
+
+    /** Opens [url] from the page, where Back returns to from it. */
+    fun openFromPage(url: String) {
+        if (crashedUrl == null) webView.loadUrl(url) else open(url)
     }
 
     /**
@@ -89,14 +114,28 @@ class BrowserHost(
      * and the page stays loaded for Continue (SPEC 4.3).
      */
     fun back(): Boolean {
-        val first = firstHistoryIndex
-        if (crashedUrl == null && first != null && webView.copyBackForwardList().currentIndex > first) {
+        if (crashedUrl == null && canGoBack) {
             webView.goBack()
             return true
         }
-        if (first == null) webView.stopLoading()
-        crashedUrl = null
+        leave()
         return false
+    }
+
+    fun forward() = webView.goForward()
+
+    fun reload() = openingUrl?.let(webView::loadUrl) ?: webView.reload()
+
+    fun stop() {
+        webView.stopLoading()
+        if (pageUrl != null) openingUrl = null
+    }
+
+    /** For when the start screen takes over: the page stays loaded, but one that has not shown yet is given up. */
+    fun leave() {
+        if (firstHistoryIndex == null) webView.stopLoading()
+        openingUrl = null
+        crashedUrl = null
     }
 
     /** Pauses media, the page and its timers while the app is not on screen (C11). */
@@ -140,6 +179,7 @@ class BrowserHost(
         // Entries that did not fit were dropped from the oldest end, which moves the first page's place.
         val dropped = saved.getInt(KEY_CURRENT) + 1 - restored.size
         firstHistoryIndex = (saved.getInt(KEY_FIRST) - dropped).coerceAtLeast(0)
+        readHistory()
         return true
     }
 
@@ -148,15 +188,19 @@ class BrowserHost(
         open(url)
     }
 
-    fun markLongPress() {
-        longPresses++
-    }
-
     fun destroy() = discard(webView)
 
     private fun startPage() {
         crashedUrl = null
+        openingUrl = null
         firstHistoryIndex = null
+        readHistory()
+    }
+
+    private fun readHistory() {
+        val first = firstHistoryIndex
+        canGoBack = first != null && webView.copyBackForwardList().currentIndex > first
+        canGoForward = first != null && webView.canGoForward()
     }
 
     @SuppressLint("SetJavaScriptEnabled") // A browser runs the scripts of the pages it shows.
@@ -207,6 +251,8 @@ class BrowserHost(
             if (firstHistoryIndex == null) firstHistoryIndex = view.copyBackForwardList().currentIndex
             pageUrl = url?.takeIf(::isWebAddress)
             pageTitle = view.title.orEmpty()
+            openingUrl = null
+            readHistory()
         }
 
         override fun onPageFinished(
@@ -215,7 +261,10 @@ class BrowserHost(
         ) {
             if (view !== webView || url == null) return
             pageTitle = view.title.orEmpty()
-            if (isWebAddress(url)) onPageLoaded(url, pageTitle)
+            if (isWebAddress(url)) {
+                pagesLoaded++
+                onPageLoaded(url, pageTitle)
+            }
         }
 
         override fun onPageStarted(
@@ -241,8 +290,10 @@ class BrowserHost(
                 // The new WebView is blank, so Continue must load the page again instead of showing it.
                 pageUrl = null
                 pageTitle = ""
+                openingUrl = null
                 firstHistoryIndex = null
                 webView = createWebView()
+                readHistory()
             }
             return true
         }

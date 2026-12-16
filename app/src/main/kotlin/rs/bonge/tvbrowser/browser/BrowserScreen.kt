@@ -1,79 +1,174 @@
 package rs.bonge.tvbrowser.browser
 
 import android.view.View
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import rs.bonge.tvbrowser.R
+import rs.bonge.tvbrowser.data.settings.SettingsStore
 import rs.bonge.tvbrowser.design.Palette
 import rs.bonge.tvbrowser.design.Type
+import rs.bonge.tvbrowser.navigation.Navigator
+import rs.bonge.tvbrowser.navigation.Screen
+import rs.bonge.tvbrowser.sites.siteOf
 
-/** The browsing view of SPEC 5.2: the page with its progress line, and the crash state over it. */
+private const val HINT_MS = 2_000L
+private const val NOTICE_MS = 3_000L
+
+/** The browsing view of SPEC 5.2 and 5.3: the page, what the app draws over it, and the crash state. */
 @Composable
 fun BrowserScreen(
     host: BrowserHost,
+    navigator: Navigator,
     cursor: Cursor,
+    settings: SettingsStore,
     keyCounter: KeyCounter?,
     modifier: Modifier = Modifier,
 ) {
+    val crashed = host.crashedUrl != null
+    LaunchedEffect(crashed) { if (crashed) navigator.closeControls() }
     Box(modifier.fillMaxSize()) {
+        val pageShown = navigator.showingPage && !crashed
         val pageFocused = host.acceptsPageKeys
         key(host.webView) {
             AndroidView(
                 factory = { host.webView },
                 modifier = Modifier.fillMaxSize(),
                 update = { view ->
-                    // An invisible WebView cannot hold focus, so whatever is drawn over it can take it.
-                    view.visibility = if (pageFocused) View.VISIBLE else View.INVISIBLE
+                    view.visibility = if (pageShown) View.VISIBLE else View.INVISIBLE
+                    // So whatever is drawn over the page can take the focus, and the page cannot take it back.
+                    view.isFocusableInTouchMode = pageFocused
+                    view.isFocusable = pageFocused
                     if (pageFocused) view.requestFocus()
                 },
             )
         }
         if (pageFocused) CursorPointer(cursor)
-        ProgressLine(host.progress, Modifier.align(Alignment.TopStart))
-        if (host.showingPage && host.crashedUrl != null) CrashMessage(onRetry = host::retry)
-        LongPressMarker(host.longPresses, Modifier.align(Alignment.TopStart))
-        if (keyCounter != null && host.showingPage) KeyCount(keyCounter, Modifier.align(Alignment.BottomStart))
+        if (navigator.showingPage) {
+            PageChrome(host, navigator, settings)
+            if (crashed && navigator.typing == null) CrashMessage(onRetry = host::retry)
+            if (keyCounter != null) KeyCount(keyCounter, Modifier.align(Alignment.BottomStart))
+        }
     }
 }
 
+/** The browsing chrome with the page's state: loading, the address hint, the controls and the zoom level. */
 @Composable
-private fun ProgressLine(
-    progress: Int,
-    modifier: Modifier = Modifier,
+private fun PageChrome(
+    host: BrowserHost,
+    navigator: Navigator,
+    settings: SettingsStore,
 ) {
-    val fraction by animateFloatAsState(progress / 100f, label = "progress")
-    val alpha by animateFloatAsState(if (progress < 100) 1f else 0f, label = "progressAlpha")
-    Box(
-        modifier
-            .fillMaxWidth(fraction)
-            .height(2.dp)
-            .graphicsLayer { this.alpha = alpha }
-            .background(Palette.Accent),
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    // The page the controls name, so the zoom is kept for that one, also while it is still loading.
+    val url = host.openingUrl ?: host.pageUrl.orEmpty()
+    val domain = if (url.isEmpty()) null else siteOf(url, "").domain
+    LaunchedEffect(host.webView, domain) { host.zoom = domain?.let { settings.zoom(it).first() } ?: DEFAULT_ZOOM }
+
+    // Not for a page that had already loaded when it was shown again.
+    val loadedBefore = remember { host.pagesLoaded }
+    var hint by remember { mutableStateOf(false) }
+    LaunchedEffect(host.pagesLoaded) {
+        if (host.pagesLoaded == loadedBefore) return@LaunchedEffect
+        hint = true
+        delay(HINT_MS)
+        hint = false
+    }
+    var notice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice) {
+        delay(NOTICE_MS)
+        notice = null
+    }
+
+    val loading = host.progress < 100
+    BrowsingChrome(
+        BrowsingState(
+            PageInfo(
+                siteOf(url, if (host.openingUrl == null) host.pageTitle else ""),
+                secure = url.startsWith("https://"),
+                canGoBack = host.canGoBack,
+                canGoForward = host.canGoForward,
+                loading = loading,
+            ),
+            progress = if (loading) host.progress / 100f else null,
+            showHint = hint,
+            showControls = navigator.controls && host.crashedUrl == null,
+            notice = notice,
+        ),
+        onEvent = { event ->
+            when (event) {
+                BrowsingEvent.OpenAddress -> {
+                    navigator.type(url)
+                }
+
+                BrowsingEvent.Back -> {
+                    navigator.closeControls()
+                    host.back()
+                }
+
+                BrowsingEvent.Forward -> {
+                    navigator.closeControls()
+                    host.forward()
+                }
+
+                BrowsingEvent.Reload -> {
+                    navigator.closeControls()
+                    host.reload()
+                }
+
+                BrowsingEvent.Stop -> {
+                    navigator.closeControls()
+                    host.stop()
+                }
+
+                BrowsingEvent.Zoom -> {
+                    val zoom = nextZoom(host.zoom)
+                    host.zoom = zoom
+                    notice = resources.getString(R.string.zoom_level, zoom)
+                    if (domain != null) scope.launch { settings.setZoom(domain, zoom.takeIf { it != DEFAULT_ZOOM }) }
+                }
+
+                BrowsingEvent.Home -> {
+                    host.leave()
+                    navigator.showStart()
+                }
+
+                BrowsingEvent.History -> {
+                    navigator.show(Screen.History)
+                }
+
+                BrowsingEvent.Settings -> {
+                    navigator.show(Screen.Settings)
+                }
+
+                // Bookmarks come with task 2.13, dialogs with 2.15 and errors with 2.16.
+                else -> {}
+            }
+        },
     )
 }
 
@@ -94,28 +189,4 @@ private fun CrashMessage(onRetry: () -> Unit) {
         }
     }
     LaunchedEffect(Unit) { retry.requestFocus() }
-}
-
-/** Stands in for the browsing controls of task 2.11. */
-@Composable
-private fun LongPressMarker(
-    longPresses: Int,
-    modifier: Modifier = Modifier,
-) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(longPresses) {
-        if (longPresses == 0) return@LaunchedEffect
-        visible = true
-        delay(1500)
-        visible = false
-    }
-    if (visible) {
-        Text(
-            stringResource(R.string.long_press_marker),
-            modifier
-                .padding(horizontal = 48.dp, vertical = 27.dp)
-                .background(Palette.Surface)
-                .padding(8.dp),
-        )
-    }
 }
