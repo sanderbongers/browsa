@@ -1,7 +1,9 @@
 package rs.bonge.tvbrowser.data.history
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
@@ -21,6 +23,16 @@ class HistorySearchTest {
         assertEquals("%100\\%%", likePattern("100%"))
         assertEquals("%a\\_b%", likePattern(" a_b "))
         assertEquals("%c:\\\\x%", likePattern("c:\\x"))
+    }
+
+    @Test
+    fun matchesPagesByTitleAndAddress() {
+        fun matches(typed: String) = matchesTyped(typed, "Café NOS", "https://www.nos.nl/sport_1")
+        listOf("nos", "NOS ca", "cafe", "café", "s.nl", "www.nos", "https://www", "sport_").forEach {
+            assertTrue(it, matches(it))
+        }
+        // Nearly every address has "https" and "www", so they count only when they are typed on purpose.
+        listOf("h", "https", "w", "fe", "nos bnr", "").forEach { assertFalse(it, matches(it)) }
     }
 
     @Test

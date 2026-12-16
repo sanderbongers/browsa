@@ -1,12 +1,20 @@
 package rs.bonge.tvbrowser.data.settings
 
-/** The search engines of SPEC 8.4, stored by [id]. */
+import java.net.URLEncoder
+
+/** The search engines of SPEC 8.4, stored by [id]. In the addresses, %s is where the search terms go. */
 enum class SearchEngine(
     val id: String,
+    val searchTemplate: String? = null,
+    val suggestTemplate: String? = null,
 ) {
-    DuckDuckGo("duckduckgo"),
-    Google("google"),
-    Kagi("kagi"),
+    DuckDuckGo("duckduckgo", "https://duckduckgo.com/?q=%s", "https://duckduckgo.com/ac/?type=list&q=%s"),
+    Google(
+        "google",
+        "https://www.google.com/search?q=%s",
+        "https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q=%s",
+    ),
+    Kagi("kagi", "https://kagi.com/search?q=%s", "https://kagi.com/api/autosuggest?q=%s"),
     Custom("custom"),
     ;
 
@@ -33,3 +41,21 @@ data class Settings(
     val hideCookieBanners: Boolean = true,
     val lastPage: LastPage? = null,
 )
+
+/** The results page for [terms]. A custom engine without a usable address falls back to the default engine. */
+fun Settings.searchUrl(terms: String): String {
+    val custom = customTemplate.takeIf { WebAddress.containsMatchIn(it) && TERMS in it }
+    val template = searchEngine.searchTemplate ?: custom ?: SearchEngine.DuckDuckGo.searchTemplate!!
+    return template.fill(terms)
+}
+
+/** Where the engine suggests searches for [terms], or null for a custom engine, whose address is not known. */
+fun Settings.suggestUrl(terms: String): String? = searchEngine.suggestTemplate?.fill(terms)
+
+private const val TERMS = "%s"
+
+// Anything else, such as "javascript:", could act on the page that is open.
+private val WebAddress = Regex("^https?://", RegexOption.IGNORE_CASE)
+
+// A space as %20 works anywhere in an address, the encoder's + only in a query.
+private fun String.fill(terms: String) = replace(TERMS, URLEncoder.encode(terms, "UTF-8").replace("+", "%20"))

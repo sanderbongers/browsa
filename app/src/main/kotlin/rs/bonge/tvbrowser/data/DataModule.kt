@@ -13,6 +13,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import rs.bonge.tvbrowser.address.EngineSuggestions
+import rs.bonge.tvbrowser.address.SuggestionSource
 import rs.bonge.tvbrowser.data.bookmarks.BookmarkDao
 import rs.bonge.tvbrowser.data.bookmarks.BookmarkDatabase
 import rs.bonge.tvbrowser.data.history.HistoryDao
@@ -47,6 +49,9 @@ object DataModule {
 
     @Provides
     fun bookmarks(database: BookmarkDatabase): BookmarkDao = database.bookmarks()
+
+    @Provides
+    fun suggestions(engine: EngineSuggestions): SuggestionSource = engine
 
     @Provides
     fun history(database: HistoryDatabase): HistoryDao = database.history()

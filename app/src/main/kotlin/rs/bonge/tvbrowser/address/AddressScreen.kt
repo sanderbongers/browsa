@@ -63,8 +63,8 @@ sealed interface AddressEvent {
 
 /**
  * The address and search overlay, drawn over the screen it was opened from. The field sits at the top of the safe area
- * with the suggestions directly below, so both stay above Gboard. [field] holds the text, the host fills it with the
- * current address. Back is the host's: it closes the keyboard first, then the overlay.
+ * with the suggestions directly below, clear of Gboard as far as they fit. [field] holds the text, the host fills it
+ * with the current address. Back is the host's: it closes the keyboard first, then the overlay.
  */
 @Composable
 fun AddressScreen(
@@ -149,6 +149,3 @@ private fun SuggestionRow(
         }
     }
 }
-
-/** Up to six rows, so they stay above Gboard (SPEC 5.4). */
-private const val MAX_SUGGESTIONS = 6

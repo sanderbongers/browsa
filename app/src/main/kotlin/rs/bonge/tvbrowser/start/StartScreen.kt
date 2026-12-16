@@ -81,6 +81,8 @@ data class StartState(
     val voiceAvailable: Boolean = true,
     /** Until the bookmarks are read, so the empty state does not flash when the app opens. */
     val loading: Boolean = false,
+    /** Another screen or the address overlay is over this one, which then takes no focus. */
+    val covered: Boolean = false,
 )
 
 sealed interface StartEvent {
@@ -151,7 +153,7 @@ fun StartScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .inert(anchor != null || renaming != null)
+                .inert(anchor != null || renaming != null || state.covered)
                 .padding(top = SafeArea.calculateTopPadding()),
         ) {
             TopRow(state, onEvent, search)
@@ -181,6 +183,7 @@ fun StartScreen(
     val back = { bookmark: Int -> if (tileFocus[bookmark]?.tryFocus() != true) search.tryFocus() }
     ReturnFocus(actions) { back(it) }
     ReturnFocus(renaming) { back(it) }
+    ReturnFocus(Unit.takeIf { state.covered }) { search.tryFocus() }
 }
 
 @Composable

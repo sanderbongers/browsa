@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
@@ -25,6 +26,8 @@ import androidx.navigation3.ui.NavDisplay
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import rs.bonge.tvbrowser.address.Address
+import rs.bonge.tvbrowser.address.AddressViewModel
 import rs.bonge.tvbrowser.browser.BrowserHost
 import rs.bonge.tvbrowser.browser.BrowserScreen
 import rs.bonge.tvbrowser.browser.Cursor
@@ -51,6 +54,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var settings: SettingsStore
 
     private val start: StartViewModel by viewModels()
+    private val address: AddressViewModel by viewModels()
 
     private lateinit var host: BrowserHost
     private lateinit var cursor: Cursor
@@ -74,6 +78,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             TvBrowserTheme {
                 val backStack = rememberBackStack()
+                var typing by rememberSaveable { mutableStateOf(false) }
                 // Read here, because a read inside SideEffect does not run it again when the stack changes.
                 val showingPage = backStack.last() == Screen.Browsing
                 SideEffect { host.showingPage = showingPage }
@@ -89,8 +94,24 @@ class MainActivity : ComponentActivity() {
                 NavDisplay(
                     backStack = backStack,
                     onBack = { goBack(backStack) },
-                    entryProvider = { screen -> NavEntry(screen) { Content(screen, backStack) } },
+                    entryProvider = { screen ->
+                        NavEntry(screen) { Content(screen, backStack, typing, onType = { typing = true }) }
+                    },
                 )
+                if (typing) {
+                    Address(
+                        address,
+                        onOpen = { url ->
+                            // A second press can arrive before the overlay is gone.
+                            if (typing) {
+                                typing = false
+                                openPage(url)
+                                backStack.add(Screen.Browsing)
+                            }
+                        },
+                        onClose = { typing = false },
+                    )
+                }
             }
         }
     }
@@ -99,17 +120,24 @@ class MainActivity : ComponentActivity() {
     private fun Content(
         screen: Screen,
         backStack: SnapshotStateList<Screen>,
+        typing: Boolean,
+        onType: () -> Unit,
     ) {
         when (screen) {
             Screen.Start -> {
                 val stored by start.state.collectAsStateWithLifecycle()
                 // The page still loaded, or the last one when the app has just started.
                 val open = host.pageUrl?.let { siteOf(it, host.pageTitle) } ?: stored.continueWith
-                // Search, voice and the bookmark actions come with tasks 2.9 to 2.13.
-                StartScreen(stored.copy(continueWith = open), onEvent = { event ->
+                val covered = typing || backStack.last() != Screen.Start
+                // Voice and the bookmark actions come with tasks 2.10 to 2.13.
+                StartScreen(stored.copy(continueWith = open, covered = covered), onEvent = { event ->
                     // While this screen fades out it still has focus, and a second press must not open a page twice.
                     if (backStack.last() != Screen.Start) return@StartScreen
                     when (event) {
+                        StartEvent.Search -> {
+                            onType()
+                        }
+
                         StartEvent.Continue -> {
                             // The loaded page is shown as it was left, with its history.
                             if (host.pageUrl == null) open?.let { openPage(it.url) }
