@@ -83,6 +83,7 @@ data class StartState(
     val loading: Boolean = false,
     /** Another screen or the address overlay is over this one, which then takes no focus. */
     val covered: Boolean = false,
+    val editing: Boolean = false,
 )
 
 sealed interface StartEvent {
@@ -160,7 +161,7 @@ fun StartScreen(
             // The tile row's own padding leaves room for a focused tile's growth and shadow.
             Spacer(Modifier.height(Size.TileRowTop - TileRowPadding))
             if (state.continueWith == null && state.bookmarks.isEmpty()) {
-                if (!state.loading) {
+                if (!state.loading && !state.editing) {
                     EmptyState(stringResource(R.string.no_bookmarks), Modifier.padding(horizontal = Space.S48))
                 }
             } else {
@@ -178,12 +179,13 @@ fun StartScreen(
         }
         if (renaming != null) RenameDialog(renaming, state.bookmarks[renaming], onEvent)
     }
-    LaunchedEffect(Unit) { search.focusWhenShown() }
+    LaunchedEffect(state.covered) {
+        if (!state.covered) search.focusWhenShown()
+    }
     // A removed bookmark's tile is gone, so focus goes to the search field.
     val back = { bookmark: Int -> if (tileFocus[bookmark]?.tryFocus() != true) search.tryFocus() }
     ReturnFocus(actions) { back(it) }
     ReturnFocus(renaming) { back(it) }
-    ReturnFocus(Unit.takeIf { state.covered }) { search.tryFocus() }
 }
 
 @Composable
@@ -197,27 +199,30 @@ private fun TopRow(
         horizontalArrangement = Arrangement.spacedBy(Size.VoiceButtonGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The field looks like one, but Select opens the address overlay, where typing happens (SPEC 5.4).
-        val source = rememberInteractionSource()
-        FieldFace(
-            text = "",
-            placeholder = stringResource(R.string.search_hint),
-            look = lookOf(source, enabled = true),
-            size = Size.SearchField,
-            modifier =
-                Modifier
-                    .focusRequester(
-                        search,
-                    ).clickable(source, indication = null) { onEvent(StartEvent.Search) },
-            icon = R.drawable.ic_search,
-        )
-        if (state.voiceAvailable) {
-            TvIconButton(
-                R.drawable.ic_mic,
-                stringResource(R.string.voice),
-                onClick = { onEvent(StartEvent.Voice) },
-                size = Size.VoiceButton,
+        if (state.editing) {
+            Spacer(Modifier.height(Size.SearchField.height))
+        } else {
+            val source = rememberInteractionSource()
+            FieldFace(
+                text = "",
+                placeholder = stringResource(R.string.search_hint),
+                look = lookOf(source, enabled = true),
+                size = Size.SearchField,
+                modifier =
+                    Modifier
+                        .focusRequester(
+                            search,
+                        ).clickable(source, indication = null) { onEvent(StartEvent.Search) },
+                icon = R.drawable.ic_search,
             )
+            if (state.voiceAvailable) {
+                TvIconButton(
+                    R.drawable.ic_mic,
+                    stringResource(R.string.voice),
+                    onClick = { onEvent(StartEvent.Voice) },
+                    size = Size.VoiceButton,
+                )
+            }
         }
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(Space.S8)) {

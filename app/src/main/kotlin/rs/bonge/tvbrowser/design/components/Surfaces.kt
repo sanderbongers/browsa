@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
@@ -44,18 +45,19 @@ fun Modifier.material(shape: Shape): Modifier = clip(shape).background(Palette.S
 
 /**
  * The address and search overlay: the field with the voice button to its right, and the suggestions or the listening
- * state below (SPEC 5.4, 5.5). Its content is 600 dp wide, inside 16 dp of material.
+ * state below (SPEC 5.4, 5.5).
  */
 @Composable
 fun AddressOverlay(
     field: @Composable () -> Unit,
     voice: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    fieldWidth: Dp = Size.AddressField.width,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier
-            .width(Size.AddressOverlayWidth + Space.S16 * 2)
+            .width(fieldWidth + Size.VoiceButtonGap + Size.VoiceButton + Space.S16 * 2)
             .material(Radius.Panel)
             .padding(Space.S16),
         verticalArrangement = Arrangement.spacedBy(Space.S8),

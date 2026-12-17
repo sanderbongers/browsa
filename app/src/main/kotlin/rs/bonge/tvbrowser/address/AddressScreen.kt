@@ -72,17 +72,29 @@ fun AddressScreen(
     state: AddressState,
     onEvent: (AddressEvent) -> Unit,
     modifier: Modifier = Modifier,
+    fromStart: Boolean = false,
 ) {
     val focus = remember { FocusRequester() }
     val mic = remember { FocusRequester() }
     val listening = state.listening != null
-    Box(modifier.fillMaxSize().padding(top = SafeArea.calculateTopPadding()), contentAlignment = Alignment.TopCenter) {
+    val size = if (fromStart) Size.SearchField else Size.AddressField
+    val top = SafeArea.calculateTopPadding()
+    // Keep the panel padding outside the original search field.
+    val inset =
+        if (fromStart) {
+            Modifier.padding(start = Space.S48 - Space.S16, top = top - Space.S16)
+        } else {
+            Modifier.padding(top = top)
+        }
+    val alignment = if (fromStart) Alignment.TopStart else Alignment.TopCenter
+    Box(modifier.fillMaxSize().then(inset), contentAlignment = alignment) {
         AddressOverlay(
+            fieldWidth = size.width,
             field = {
                 TvTextField(
                     field,
                     stringResource(R.string.search_hint),
-                    Size.AddressField,
+                    size,
                     Modifier.focusRequester(focus),
                     icon = R.drawable.ic_search,
                     keyboardOptions =

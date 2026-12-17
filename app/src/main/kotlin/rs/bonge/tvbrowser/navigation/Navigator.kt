@@ -30,6 +30,7 @@ class Navigator(
         private set
 
     val showingPage get() = screens.last() == Screen.Browsing
+    val editingStart get() = screens.last() == Screen.Start && typing != null
 
     /** Whether [screen] shows with nothing open over it, so the remote works it. */
     fun inFront(screen: Screen) = screens.last() == screen && typing == null && !controls

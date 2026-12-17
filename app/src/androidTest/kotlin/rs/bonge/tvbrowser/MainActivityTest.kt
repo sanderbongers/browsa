@@ -10,6 +10,7 @@ import android.webkit.WebView
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -64,8 +65,12 @@ class MainActivityTest {
         assertEquals(View.INVISIBLE, page().visibility)
 
         // The overlay opens with the field focused, and Back returns to the search field.
+        val fieldBounds = search().getUnclippedBoundsInRoot()
+        val voiceBounds = compose.onNodeWithContentDescription("Voice search").getUnclippedBoundsInRoot()
         compose.press(Key.DirectionCenter)
         compose.onNode(hasSetTextAction()).assertIsFocused()
+        assertEquals(fieldBounds, search().getUnclippedBoundsInRoot())
+        assertEquals(voiceBounds, compose.onNodeWithContentDescription("Voice search").getUnclippedBoundsInRoot())
         back()
         compose.waitForIdle()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()

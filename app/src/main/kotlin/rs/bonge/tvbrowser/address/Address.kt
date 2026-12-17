@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun Address(
     model: AddressViewModel,
     current: String,
+    fromStart: Boolean,
     onOpen: (String) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -50,7 +51,7 @@ fun Address(
     // So the next time it opens, it does not start with these suggestions.
     DisposableEffect(model) { onDispose { model.type("") } }
     BackHandler(onBack = onClose)
-    AddressScreen(field, state, onEvent = { event ->
+    AddressScreen(field, state, fromStart = fromStart, onEvent = { event ->
         when (event) {
             AddressEvent.Submit -> {
                 scope.launch { model.addressFor(field.text.toString())?.let(onOpen) }

@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
                     Address(
                         address,
                         current,
+                        fromStart = navigator.editingStart,
                         onOpen = { url ->
                             // A second press can arrive before the overlay is gone.
                             if (navigator.typing != null) openPage(url)
@@ -114,7 +115,8 @@ class MainActivity : ComponentActivity() {
                 val open = host.pageUrl?.let { siteOf(it, host.pageTitle) } ?: stored.continueWith
                 val covered = !navigator.inFront(Screen.Start)
                 // Voice and the bookmark actions come with tasks 2.10 to 2.13.
-                StartScreen(stored.copy(continueWith = open, covered = covered), onEvent = { event ->
+                val state = stored.copy(continueWith = open, covered = covered, editing = navigator.editingStart)
+                StartScreen(state, onEvent = { event ->
                     // While this screen fades out it still has focus, and a second press must not open a page twice.
                     if (!navigator.inFront(Screen.Start)) return@StartScreen
                     when (event) {

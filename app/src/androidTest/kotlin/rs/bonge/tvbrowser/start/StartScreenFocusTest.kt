@@ -76,17 +76,17 @@ class StartScreenFocusTest {
         compose.setContent {
             TvBrowserTheme {
                 StartScreen(state, { events += it })
-                if (state.covered) AddressScreen(remember { TextFieldState() }, AddressState(), {})
+                if (state.editing) AddressScreen(remember { TextFieldState() }, AddressState(), {}, fromStart = true)
             }
         }
-        state = state.copy(covered = true)
+        state = state.copy(covered = true, editing = true)
         compose.onNode(hasSetTextAction()).assertIsFocused()
         listOf(Key.DirectionDown, Key.DirectionRight, Key.DirectionRight, Key.DirectionDown, Key.DirectionUp).forEach {
             compose.press(it)
             compose.press(Key.DirectionCenter)
         }
         assertEquals(emptyList<StartEvent>(), events)
-        state = state.copy(covered = false)
+        state = state.copy(covered = false, editing = false)
         search().assertIsFocused()
     }
 }
