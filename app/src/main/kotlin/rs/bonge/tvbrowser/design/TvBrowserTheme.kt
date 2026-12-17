@@ -10,6 +10,8 @@ import androidx.tv.material3.ShapeDefaults
 import androidx.tv.material3.Shapes
 import androidx.tv.material3.Typography
 import androidx.tv.material3.darkColorScheme
+import rs.bonge.tvbrowser.data.IconStore
+import rs.bonge.tvbrowser.sites.LocalIcons
 
 // tv-material's components read these slots: a focused button fills with onSurface and writes in inverseOnSurface.
 private val Colors =
@@ -62,10 +64,14 @@ private val Corners =
 
 /** The design system of SPEC section 6 on tv-material's theme. The app's own tokens are in this package. */
 @Composable
-fun TvBrowserTheme(content: @Composable () -> Unit) {
+fun TvBrowserTheme(
+    icons: IconStore? = null,
+    content: @Composable () -> Unit,
+) {
     MaterialTheme(colorScheme = Colors, typography = Typescale, shapes = Corners) {
         // Text outside a tv-material Surface would otherwise default to black on the dark background.
         CompositionLocalProvider(
+            LocalIcons provides icons,
             LocalContentColor provides Palette.TextPrimary,
             LocalTextStyle provides Type.Body,
             content = content,

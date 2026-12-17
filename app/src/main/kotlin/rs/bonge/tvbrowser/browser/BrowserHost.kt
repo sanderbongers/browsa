@@ -17,8 +17,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import rs.bonge.tvbrowser.data.IconStore
 import rs.bonge.tvbrowser.navigation.Navigator
 import rs.bonge.tvbrowser.navigation.Screen
+import rs.bonge.tvbrowser.sites.domainOf
 
 internal const val TAG = "TvBrowser"
 
@@ -37,6 +41,8 @@ private const val KEY_CURRENT = "currentHistoryIndex"
 class BrowserHost(
     private val context: Context,
     private val navigator: Navigator,
+    private val icons: IconStore,
+    private val scope: CoroutineScope,
     private val onRemoteKey: (KeyEvent) -> Boolean,
     /** A page finished loading, for Continue (SPEC 8.4). The title is empty when the page has none. */
     private val onPageLoaded: (url: String, title: String) -> Unit,
@@ -77,6 +83,7 @@ class BrowserHost(
     // to the start screen. A reload or a replaced entry adds no index, so it is read when the history changes.
     private var firstHistoryIndex: Int? = null
     private var paused = false
+    private var iconVisit: IconStore.Visit? = null
 
     /** Whether the remote works the page, with nothing over it. */
     val acceptsPageKeys get() = navigator.inFront(Screen.Browsing) && crashedUrl == null
@@ -272,6 +279,7 @@ class BrowserHost(
             url: String?,
             favicon: Bitmap?,
         ) {
+            if (view === webView) iconVisit = null
             if (!documentStartScript) view.evaluateJavascript(script, null)
         }
 
@@ -300,6 +308,30 @@ class BrowserHost(
     }
 
     private inner class ChromeClient : WebChromeClient() {
+        private fun visit(view: WebView): IconStore.Visit? {
+            if (view !== webView) return null
+            // The touch icon can arrive before doUpdateVisitedHistory sets pageUrl.
+            val domain = view.url?.takeIf(::isWebAddress)?.let(::domainOf) ?: return null
+            return iconVisit?.takeIf { it.domain == domain } ?: icons.Visit(domain).also { iconVisit = it }
+        }
+
+        override fun onReceivedIcon(
+            view: WebView,
+            icon: Bitmap,
+        ) {
+            val visit = visit(view) ?: return
+            scope.launch { visit.favicon(icon) }
+        }
+
+        override fun onReceivedTouchIconUrl(
+            view: WebView,
+            url: String,
+            precomposed: Boolean,
+        ) {
+            val visit = visit(view) ?: return
+            scope.launch { visit.touch(url) }
+        }
+
         override fun onProgressChanged(
             view: WebView,
             newProgress: Int,

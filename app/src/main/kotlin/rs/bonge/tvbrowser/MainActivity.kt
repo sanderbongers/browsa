@@ -31,6 +31,7 @@ import rs.bonge.tvbrowser.browser.Cursor
 import rs.bonge.tvbrowser.browser.KeyCounter
 import rs.bonge.tvbrowser.browser.SelectKey
 import rs.bonge.tvbrowser.browser.isSelect
+import rs.bonge.tvbrowser.data.IconStore
 import rs.bonge.tvbrowser.data.settings.LastPage
 import rs.bonge.tvbrowser.data.settings.SettingsStore
 import rs.bonge.tvbrowser.design.TvBrowserTheme
@@ -49,6 +50,8 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var settings: SettingsStore
+
+    @Inject lateinit var icons: IconStore
 
     private val start: StartViewModel by viewModels()
     private val address: AddressViewModel by viewModels()
@@ -70,12 +73,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         navigator = Navigator.restore(savedInstanceState)
-        host = BrowserHost(this, navigator, onRemoteKey = ::handlePageKey, onPageLoaded = ::rememberPage)
+        host =
+            BrowserHost(
+                this,
+                navigator,
+                icons,
+                lifecycleScope,
+                onRemoteKey = ::handlePageKey,
+                onPageLoaded = ::rememberPage,
+            )
         cursor = Cursor(host, resources.displayMetrics.density)
         val restored = savedInstanceState?.let(host::restoreState) == true
         if (savedInstanceState == null) debugIntent = intent
         setContent {
-            TvBrowserTheme {
+            TvBrowserTheme(icons) {
                 LaunchedEffect(Unit) {
                     // After the process was killed with a page open whose history could not be saved: the last page.
                     if (Screen.Browsing in navigator.backStack && !restored) {

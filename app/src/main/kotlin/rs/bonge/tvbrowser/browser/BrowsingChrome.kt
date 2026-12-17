@@ -37,7 +37,7 @@ import rs.bonge.tvbrowser.design.components.TvIconButton
 import rs.bonge.tvbrowser.design.components.focusWhenShown
 import rs.bonge.tvbrowser.design.components.inert
 import rs.bonge.tvbrowser.sites.Site
-import rs.bonge.tvbrowser.sites.iconPainter
+import rs.bonge.tvbrowser.sites.artwork
 
 /** The page open now, as the browsing controls show it (SPEC 5.3). */
 data class PageInfo(
@@ -152,12 +152,11 @@ private fun Controls(
     ControlsBar(
         address = {
             BarAddress(
-                page.site.iconPainter(),
+                page.site.artwork().painter,
                 page.site.title,
                 page.site.domain,
                 onClick = { onEvent(BrowsingEvent.OpenAddress) },
                 modifier = Modifier.focusRequester(address),
-                tintIcon = page.site.icon == null,
             )
         },
         modifier = Modifier.onFocusChanged { focused = it.hasFocus }.inert(blocked).padding(SafeArea),

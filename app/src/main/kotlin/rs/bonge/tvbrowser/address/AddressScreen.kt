@@ -30,7 +30,7 @@ import rs.bonge.tvbrowser.design.components.TvTextField
 import rs.bonge.tvbrowser.design.components.focusWhenShown
 import rs.bonge.tvbrowser.design.components.tryFocus
 import rs.bonge.tvbrowser.sites.Site
-import rs.bonge.tvbrowser.sites.iconPainter
+import rs.bonge.tvbrowser.sites.artwork
 
 /** A row below the field: a bookmark or history entry, or a search the engine suggests (SPEC 5.4). */
 sealed interface Suggestion {
@@ -145,8 +145,8 @@ private fun SuggestionRow(
                 suggestion.site.title,
                 choose,
                 rowSize = RowSize.Suggestion,
-                icon = suggestion.site.iconPainter(),
-                tintIcon = suggestion.site.icon == null,
+                icon = suggestion.site.artwork().painter,
+                tintIcon = false,
                 detail = suggestion.site.domain,
             )
         }

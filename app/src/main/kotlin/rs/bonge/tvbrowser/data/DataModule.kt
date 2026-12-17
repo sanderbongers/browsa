@@ -27,6 +27,12 @@ import javax.inject.Singleton
 object DataModule {
     @Provides
     @Singleton
+    fun icons(
+        @ApplicationContext context: Context,
+    ): IconStore = IconStore(context.filesDir.resolve("icons"))
+
+    @Provides
+    @Singleton
     fun bookmarkDatabase(
         @ApplicationContext context: Context,
     ): BookmarkDatabase =

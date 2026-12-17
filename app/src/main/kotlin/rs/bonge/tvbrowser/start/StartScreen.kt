@@ -65,7 +65,7 @@ import rs.bonge.tvbrowser.design.components.lookOf
 import rs.bonge.tvbrowser.design.components.rememberInteractionSource
 import rs.bonge.tvbrowser.design.components.tryFocus
 import rs.bonge.tvbrowser.sites.Site
-import rs.bonge.tvbrowser.sites.iconPainter
+import rs.bonge.tvbrowser.sites.artwork
 
 /** What the start screen shows (SPEC 5.1, 5.6). Bookmarks are referred to by their place in [bookmarks]. */
 data class StartState(
@@ -275,20 +275,24 @@ private fun Tiles(
     ) {
         state.continueWith?.let { site ->
             item(key = "continue") {
+                val art = site.artwork()
                 BookmarkTile(
                     stringResource(R.string.continue_tile, site.title),
-                    site.iconPainter(),
-                    site.tint,
+                    art.painter,
+                    art.tint,
+                    smallIcon = art.small,
                     onClick = { onEvent(StartEvent.Continue) },
                     onLongClick = {},
                 )
             }
         }
         itemsIndexed(state.bookmarks, key = { index, _ -> keys[index] }) { index, site ->
+            val art = site.artwork()
             BookmarkTile(
                 site.title,
-                site.iconPainter(),
-                site.tint,
+                art.painter,
+                art.tint,
+                smallIcon = art.small,
                 onClick = { onEvent(StartEvent.Open(site)) },
                 onLongClick = { onEvent(StartEvent.ShowActions(index)) },
                 modifier =

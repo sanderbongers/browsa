@@ -1,5 +1,7 @@
 package rs.bonge.tvbrowser
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyCharacterMap
@@ -7,6 +9,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
@@ -23,13 +26,19 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
@@ -44,6 +53,7 @@ class MainActivityTest {
     val remote = RemoteRule()
 
     private lateinit var activity: MainActivity
+    private val touchRequested = AtomicBoolean()
 
     private fun search() = compose.onNodeWithText("Search or type a web address")
 
@@ -111,17 +121,60 @@ class MainActivityTest {
                     .orEmpty()
             val path = request.split(" ").getOrNull(1)
             if (path == "/silent") return@thread
+            if (path == "/touch.png" || path == "/small.png") {
+                val touch = path == "/touch.png"
+                if (touch) touchRequested.set(true)
+                val size = if (touch) 192 else 32
+                val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                bitmap.eraseColor(if (touch) Color.BLUE else Color.RED)
+                socket.use {
+                    val out = it.getOutputStream()
+                    out.write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nConnection: close\r\n\r\n".toByteArray())
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                return@thread
+            }
+            val links =
+                if (path == "/icons") {
+                    """<link rel="icon" href="/small.png"><link rel="apple-touch-icon" href="/touch.png">"""
+                } else {
+                    ""
+                }
             val head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n"
-            socket.use { it.getOutputStream().write("$head<title>Page $path</title><p>Text".toByteArray()) }
+            socket.use { it.getOutputStream().write("$head<title>Page $path</title>$links<p>Text".toByteArray()) }
         }
     }
 
     private fun openFromStart(url: String) {
         ActivityScenario.launch(MainActivity::class.java).onActivity { activity = it }
+        enterAddress(url)
+    }
+
+    private fun enterAddress(url: String) {
         compose.press(Key.DirectionCenter)
         compose.onNode(hasSetTextAction()).performTextInput(url)
         compose.onNode(hasSetTextAction()).performImeAction()
     }
+
+    @Test
+    fun usesTheTouchIconBeforeTheFirstHistoryUpdate(): Unit =
+        serve().use { server ->
+            val url = "http://127.0.0.1:${server.localPort}/icons"
+            ActivityScenario.launch(MainActivity::class.java).onActivity {
+                activity = it
+                // WebView can report the icon before doUpdateVisitedHistory.
+                page().webViewClient = WebViewClient()
+            }
+            assertNull(runBlocking { activity.icons.observe("127.0.0.1").first() })
+            enterAddress(url)
+            waitForPage(url)
+            val icon =
+                runBlocking {
+                    withTimeout(5_000) { activity.icons.observe("127.0.0.1").first { it != null && !it.small } }
+                }
+            assertTrue(touchRequested.get())
+            assertEquals(Color.BLUE, icon!!.bitmap.getPixel(96, 96))
+        }
 
     private fun waitForZoom(percent: Int) =
         compose.waitUntil(5_000) { compose.runOnUiThread { page().settings.textZoom } == percent }

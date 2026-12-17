@@ -22,7 +22,7 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.res.painterResource
@@ -39,8 +39,7 @@ import rs.bonge.tvbrowser.design.Size
 import rs.bonge.tvbrowser.design.Space
 import rs.bonge.tvbrowser.design.Type
 
-/** A tile's background: the raised surface, tinted from the site icon's main colour (S11). */
-fun tileFill(tint: Color) = lerp(Palette.SurfaceRaised, tint, 0.3f)
+fun tileFill(tint: Color) = tint.copy(alpha = 0.24f).compositeOver(Palette.Surface)
 
 /** A bookmark tile with the site icon large and the title below (SPEC 6.5). Long-press opens its actions (5.6). */
 @OptIn(ExperimentalFoundationApi::class)
@@ -53,6 +52,7 @@ fun BookmarkTile(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     lifted: Boolean = false,
+    smallIcon: Boolean = false,
 ) {
     val source = rememberInteractionSource()
     val direction = LocalDpadDirection.current
@@ -63,6 +63,7 @@ fun BookmarkTile(
         lookOf(source, enabled = true),
         modifier.combinedClickable(source, indication = null, onLongClick = onLongClick, onClick = onClick),
         lifted,
+        smallIcon,
         lean = { direction.value },
     )
 }
@@ -81,6 +82,7 @@ fun TileFace(
     look: Look,
     modifier: Modifier = Modifier,
     lifted: Boolean = false,
+    smallIcon: Boolean = false,
     lean: () -> Offset = { Offset.Zero },
 ) {
     val focused = look == Look.Focused
@@ -115,7 +117,8 @@ fun TileFace(
                     }.then(if (lifted) Modifier.border(Size.LiftedOutline, Palette.Accent, Radius.Tile) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, null, Modifier.size(Size.TileIcon), tint = Color.Unspecified)
+                val size = if (smallIcon) Size.TileIcon / 2 else Size.TileIcon
+                Icon(icon, null, Modifier.size(size), tint = Color.Unspecified)
             }
             if (lifted) {
                 val reach = Size.Chevron + Space.S4

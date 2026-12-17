@@ -80,6 +80,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
+    implementation(libs.androidx.palette)
     implementation(libs.androidx.room3.runtime)
     implementation(libs.androidx.tv.material)
     implementation(libs.androidx.webkit)

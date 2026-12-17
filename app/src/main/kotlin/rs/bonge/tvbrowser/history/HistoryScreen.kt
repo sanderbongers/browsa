@@ -40,7 +40,7 @@ import rs.bonge.tvbrowser.design.components.focusWhenShown
 import rs.bonge.tvbrowser.design.components.inert
 import rs.bonge.tvbrowser.design.components.tryFocus
 import rs.bonge.tvbrowser.sites.Site
-import rs.bonge.tvbrowser.sites.iconPainter
+import rs.bonge.tvbrowser.sites.artwork
 
 /** One visit to a page. A page visited twice is two visits, told apart by [id]. */
 data class Visit(
@@ -152,8 +152,8 @@ private fun Entries(
                             site.title,
                             { onEvent(HistoryEvent.Open(site)) },
                             modifier,
-                            icon = site.iconPainter(),
-                            tintIcon = site.icon == null,
+                            icon = site.artwork().painter,
+                            tintIcon = false,
                             detail = site.domain,
                             onLongClick = { onEvent(HistoryEvent.ShowRemove(visit.id)) },
                         )
