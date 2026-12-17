@@ -47,6 +47,7 @@ data class PageInfo(
     val canGoForward: Boolean = false,
     val loading: Boolean = false,
     val bookmarked: Boolean = false,
+    val canBookmark: Boolean = true,
 )
 
 /** What is drawn over the page (SPEC 5.2, 5.3, 5.9, 5.10). */
@@ -72,7 +73,7 @@ sealed interface BrowsingEvent {
 
     data object Stop : BrowsingEvent
 
-    data object ToggleBookmark : BrowsingEvent
+    data object AddBookmark : BrowsingEvent
 
     data object Zoom : BrowsingEvent
 
@@ -171,7 +172,8 @@ private fun Controls(
         BarButton(
             if (page.bookmarked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
             if (page.bookmarked) R.string.bookmarked else R.string.bookmark,
-        ) { onEvent(BrowsingEvent.ToggleBookmark) }
+            page.canBookmark,
+        ) { onEvent(BrowsingEvent.AddBookmark) }
         BarButton(R.drawable.ic_zoom_in, R.string.zoom) { onEvent(BrowsingEvent.Zoom) }
         BarButton(R.drawable.ic_home, R.string.home) { onEvent(BrowsingEvent.Home) }
         BarButton(R.drawable.ic_history, R.string.history) { onEvent(BrowsingEvent.History) }

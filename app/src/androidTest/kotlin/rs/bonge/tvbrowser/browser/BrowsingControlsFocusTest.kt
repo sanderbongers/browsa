@@ -46,7 +46,7 @@ class BrowsingControlsFocusTest {
             listOf(
                 BrowsingEvent.OpenAddress,
                 BrowsingEvent.Reload,
-                BrowsingEvent.ToggleBookmark,
+                BrowsingEvent.AddBookmark,
                 BrowsingEvent.Zoom,
                 BrowsingEvent.Home,
                 BrowsingEvent.History,

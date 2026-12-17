@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import rs.bonge.tvbrowser.RemoteRule
@@ -68,6 +69,22 @@ class StartScreenFocusTest {
             listOf(StartEvent.Search, StartEvent.Continue, StartEvent.Open(siteOf("https://bnr.nl/", "BNR"))),
             events,
         )
+    }
+
+    @Test
+    fun returnsToTheRowAfterScrollingBeyondTheFirstTile() {
+        state = StartState(bookmarks = (1..15).map { siteOf("https://test.invalid/$it", "Tile $it") })
+        show()
+        compose.press(Key.DirectionDown)
+        compose.onNodeWithText("Tile 1").assertIsFocused()
+        compose.press(Key.DirectionRight, times = 14)
+        compose.onNodeWithText("Tile 15").assertIsFocused()
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionLeft, times = 3)
+        search().assertIsFocused()
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        assertTrue(events.single() is StartEvent.Open)
     }
 
     @Test

@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,10 +41,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.coerceAtMost
 import rs.bonge.tvbrowser.R
 import rs.bonge.tvbrowser.browser.SCRIM_ALPHA
+import rs.bonge.tvbrowser.browser.isSelect
 import rs.bonge.tvbrowser.design.Palette
 import rs.bonge.tvbrowser.design.SafeArea
 import rs.bonge.tvbrowser.design.Size
@@ -78,6 +81,8 @@ data class StartState(
     val moving: Int? = null,
     /** The bookmark being renamed. */
     val renaming: Int? = null,
+    val removing: Int? = null,
+    val completedWrite: Int = 0,
     val voiceAvailable: Boolean = true,
     /** Until the bookmarks are read, so the empty state does not flash when the app opens. */
     val loading: Boolean = false,
@@ -106,22 +111,15 @@ sealed interface StartEvent {
         val bookmark: Int,
     ) : StartEvent
 
-    data class Rename(
-        val bookmark: Int,
-    ) : StartEvent
+    data object Rename : StartEvent
 
     data class SaveName(
-        val bookmark: Int,
         val title: String,
     ) : StartEvent
 
-    data class StartMove(
-        val bookmark: Int,
-    ) : StartEvent
+    data object StartMove : StartEvent
 
-    data class Remove(
-        val bookmark: Int,
-    ) : StartEvent
+    data object Remove : StartEvent
 
     /** Left or Right while moving: -1 or 1. */
     data class MoveBy(
@@ -145,19 +143,26 @@ fun StartScreen(
     modifier: Modifier = Modifier,
 ) {
     val search = remember { FocusRequester() }
+    val first = remember { FocusRequester() }
     val tileFocus = remember { mutableMapOf<Int, FocusRequester>() }
     val tileBounds = remember { mutableStateMapOf<Int, Rect>() }
     val actions = state.actionsFor?.takeIf { it in state.bookmarks.indices }
     val anchor = actions?.let { tileBounds[it] }
     val renaming = state.renaming?.takeIf { it in state.bookmarks.indices }
-    BoxWithConstraints(modifier.fillMaxSize().background(Palette.Background)) {
+    // A held Select can change focus before its repeats and key-up arrive.
+    val select = remember { BookmarkSelect() }
+    BoxWithConstraints(
+        modifier.fillMaxSize().background(Palette.Background).onPreviewKeyEvent {
+            select.consumeRemainder(it.nativeKeyEvent)
+        },
+    ) {
         Column(
             Modifier
                 .fillMaxSize()
                 .inert(anchor != null || renaming != null || state.covered)
                 .padding(top = SafeArea.calculateTopPadding()),
         ) {
-            TopRow(state, onEvent, search)
+            TopRow(state, onEvent, search, first)
             // The tile row's own padding leaves room for a focused tile's growth and shadow.
             Spacer(Modifier.height(Size.TileRowTop - TileRowPadding))
             if (state.continueWith == null && state.bookmarks.isEmpty()) {
@@ -165,7 +170,7 @@ fun StartScreen(
                     EmptyState(stringResource(R.string.no_bookmarks), Modifier.padding(horizontal = Space.S48))
                 }
             } else {
-                Tiles(state, onEvent, { tileFocus.getOrPut(it) { FocusRequester() } }) { index, rect ->
+                Tiles(state, onEvent, first, select, { tileFocus.getOrPut(it) { FocusRequester() } }) { index, rect ->
                     tileBounds[index] = rect
                 }
             }
@@ -183,9 +188,16 @@ fun StartScreen(
         if (!state.covered) search.focusWhenShown()
     }
     // A removed bookmark's tile is gone, so focus goes to the search field.
-    val back = { bookmark: Int -> if (tileFocus[bookmark]?.tryFocus() != true) search.tryFocus() }
-    ReturnFocus(actions) { back(it) }
-    ReturnFocus(renaming) { back(it) }
+    ReturnFocus((actions ?: renaming ?: state.removing)?.let { state.bookmarks[it] }) { previous ->
+        if (!state.covered) {
+            val index =
+                state.bookmarks.indexOfFirst {
+                    it.bookmark?.id == previous.bookmark?.id &&
+                        it.url == previous.url
+                }
+            if (tileFocus[index]?.tryFocus() != true) search.tryFocus()
+        }
+    }
 }
 
 @Composable
@@ -193,6 +205,7 @@ private fun TopRow(
     state: StartState,
     onEvent: (StartEvent) -> Unit,
     search: FocusRequester,
+    first: FocusRequester,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Space.S48),
@@ -210,9 +223,11 @@ private fun TopRow(
                 size = Size.SearchField,
                 modifier =
                     Modifier
-                        .focusRequester(
-                            search,
-                        ).clickable(source, indication = null) { onEvent(StartEvent.Search) },
+                        .focusRequester(search)
+                        .onPreviewKeyEvent {
+                            // Fall back to the visible row when its first tile is scrolled out.
+                            it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown && first.tryFocus()
+                        }.clickable(source, indication = null) { onEvent(StartEvent.Search) },
                 icon = R.drawable.ic_search,
             )
             if (state.voiceAvailable) {
@@ -236,6 +251,8 @@ private fun TopRow(
 private fun Tiles(
     state: StartState,
     onEvent: (StartEvent) -> Unit,
+    first: FocusRequester,
+    select: BookmarkSelect,
     focusFor: (Int) -> FocusRequester,
     onBounds: (Int, Rect) -> Unit,
 ) {
@@ -259,13 +276,32 @@ private fun Tiles(
     LazyRow(
         Modifier.onPreviewKeyEvent {
             // While a tile is lifted, Left and Right move it, Select drops it, and Up and Down do nothing (SPEC 5.6).
-            if (moving == null || it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            if (moving == null) return@onPreviewKeyEvent false
+            val event = it.nativeKeyEvent
+            if (event.isSelect()) {
+                if (it.type == KeyEventType.KeyDown && event.repeatCount == 0) select.dropKey = event.keyCode
+                if (it.type == KeyEventType.KeyUp) {
+                    val matching = select.dropKey == event.keyCode
+                    select.dropKey = null
+                    if (matching && !event.isCanceled) onEvent(StartEvent.Drop)
+                }
+                return@onPreviewKeyEvent true
+            }
+            if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (it.key) {
-                Key.DirectionLeft -> onEvent(StartEvent.MoveBy(-1))
-                Key.DirectionRight -> onEvent(StartEvent.MoveBy(1))
-                Key.DirectionCenter, Key.Enter -> onEvent(StartEvent.Drop)
-                Key.DirectionUp, Key.DirectionDown -> Unit
-                else -> return@onPreviewKeyEvent false
+                Key.DirectionLeft -> {
+                    onEvent(StartEvent.MoveBy(-1))
+                }
+
+                Key.DirectionRight -> {
+                    onEvent(StartEvent.MoveBy(1))
+                }
+
+                Key.DirectionUp, Key.DirectionDown -> {}
+
+                else -> {
+                    return@onPreviewKeyEvent false
+                }
             }
             true
         },
@@ -283,6 +319,7 @@ private fun Tiles(
                     smallIcon = art.small,
                     onClick = { onEvent(StartEvent.Continue) },
                     onLongClick = {},
+                    modifier = Modifier.focusRequester(first),
                 )
             }
         }
@@ -298,8 +335,30 @@ private fun Tiles(
                 modifier =
                     Modifier
                         .onGloballyPositioned { onBounds(index, it.boundsInRoot()) }
-                        .focusRequester(focusFor(index))
-                        .then(if (index == moving) Modifier.bringIntoViewRequester(lifted) else Modifier),
+                        .onPreviewKeyEvent { key ->
+                            val event = key.nativeKeyEvent
+                            if (!event.isSelect() || moving != null) return@onPreviewKeyEvent false
+                            if (key.type == KeyEventType.KeyDown && event.repeatCount == 0) select.pressed = site
+                            if (select.pressed != site) return@onPreviewKeyEvent true
+                            if (event.isLongPress) {
+                                select.held = true
+                                select.pressed = null
+                                onEvent(StartEvent.ShowActions(index))
+                            } else if (key.type == KeyEventType.KeyUp) {
+                                select.pressed = null
+                                if (!event.isCanceled) onEvent(StartEvent.Open(site))
+                            }
+                            true
+                        }.focusRequester(focusFor(index))
+                        .then(
+                            if (index == 0 &&
+                                state.continueWith == null
+                            ) {
+                                Modifier.focusRequester(first)
+                            } else {
+                                Modifier
+                            },
+                        ).then(if (index == moving) Modifier.bringIntoViewRequester(lifted) else Modifier),
                 lifted = index == moving,
             )
         }
@@ -325,19 +384,19 @@ private fun BookmarkActions(
         )
         TvRow(
             stringResource(R.string.rename),
-            onClick = { onEvent(StartEvent.Rename(bookmark)) },
+            onClick = { onEvent(StartEvent.Rename) },
             rowSize = RowSize.Action,
             icon = painterResource(R.drawable.ic_edit),
         )
         TvRow(
             stringResource(R.string.move),
-            onClick = { onEvent(StartEvent.StartMove(bookmark)) },
+            onClick = { onEvent(StartEvent.StartMove) },
             rowSize = RowSize.Action,
             icon = painterResource(R.drawable.ic_swap_horiz),
         )
         TvRow(
             stringResource(R.string.remove),
-            onClick = { onEvent(StartEvent.Remove(bookmark)) },
+            onClick = { onEvent(StartEvent.Remove) },
             rowSize = RowSize.Action,
             icon = painterResource(R.drawable.ic_delete),
         )
@@ -355,7 +414,7 @@ private fun RenameDialog(
     key(bookmark) {
         val title = rememberTextFieldState(site.title)
         val field = remember { FocusRequester() }
-        val save = { onEvent(StartEvent.SaveName(bookmark, title.text.toString())) }
+        val save = { onEvent(StartEvent.SaveName(title.text.toString())) }
         Box(
             Modifier.fillMaxSize().background(Palette.Background.copy(alpha = SCRIM_ALPHA)),
             contentAlignment = Alignment.Center,
@@ -369,15 +428,34 @@ private fun RenameDialog(
                         site.title,
                         DpSize(Size.DialogWidth - Space.S48, Size.DialogFieldHeight),
                         Modifier.focusRequester(field),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         onKeyboardAction = { save() },
                     )
                 },
             ) {
                 TvButton(stringResource(R.string.cancel), { onEvent(StartEvent.Dismiss) })
-                TvButton(stringResource(R.string.save), save)
+                TvButton(stringResource(R.string.save), save, enabled = title.text.isNotBlank())
             }
         }
         LaunchedEffect(Unit) { field.focusWhenShown() }
+    }
+}
+
+private class BookmarkSelect {
+    var held = false
+    var pressed: Site? = null
+    var dropKey: Int? = null
+
+    fun consumeRemainder(event: android.view.KeyEvent): Boolean {
+        if (!event.isSelect()) return false
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            held = false
+            dropKey = null
+            pressed = null
+        }
+        if (!held) return false
+        if (event.action == android.view.KeyEvent.ACTION_UP) held = false
+        return true
     }
 }
 

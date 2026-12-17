@@ -1,6 +1,7 @@
 package rs.bonge.tvbrowser.sites
 
 import androidx.compose.ui.graphics.Color
+import rs.bonge.tvbrowser.data.bookmarks.Bookmark
 
 /** A page as screens show it: a bookmark, a history entry, the page open now or a suggestion. */
 data class Site(
@@ -8,6 +9,7 @@ data class Site(
     val domain: String,
     val url: String,
     val tint: Color = Color.hsv(Math.floorMod(domain.hashCode(), 360).toFloat(), 0.65f, 0.58f),
+    val bookmark: Bookmark? = null,
 )
 
 /** The site of the page at [url], named after its domain when it has no title. */

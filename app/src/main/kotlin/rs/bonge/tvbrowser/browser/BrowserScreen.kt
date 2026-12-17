@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
@@ -34,6 +35,7 @@ import rs.bonge.tvbrowser.design.Type
 import rs.bonge.tvbrowser.navigation.Navigator
 import rs.bonge.tvbrowser.navigation.Screen
 import rs.bonge.tvbrowser.sites.siteOf
+import rs.bonge.tvbrowser.start.StartViewModel
 
 private const val HINT_MS = 2_000L
 private const val NOTICE_MS = 3_000L
@@ -46,6 +48,7 @@ fun BrowserScreen(
     cursor: Cursor,
     settings: SettingsStore,
     keyCounter: KeyCounter?,
+    start: StartViewModel,
     modifier: Modifier = Modifier,
 ) {
     val crashed = host.crashedUrl != null
@@ -68,7 +71,7 @@ fun BrowserScreen(
         }
         if (pageFocused) CursorPointer(cursor)
         if (navigator.showingPage) {
-            PageChrome(host, navigator, settings)
+            PageChrome(host, navigator, settings, start)
             if (crashed && navigator.typing == null) CrashMessage(onRetry = host::retry)
             if (keyCounter != null) KeyCount(keyCounter, Modifier.align(Alignment.BottomStart))
         }
@@ -81,12 +84,19 @@ private fun PageChrome(
     host: BrowserHost,
     navigator: Navigator,
     settings: SettingsStore,
+    start: StartViewModel,
 ) {
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     // The page the controls name, so the zoom is kept for that one, also while it is still loading.
     val url = host.openingUrl ?: host.pageUrl.orEmpty()
-    val domain = if (url.isEmpty()) null else siteOf(url, "").domain
+    val site = siteOf(url, if (host.openingUrl == null) host.pageTitle else "")
+    val stored by start.state.collectAsStateWithLifecycle()
+    LaunchedEffect(navigator.controls) { if (navigator.controls) start.retryRead() }
+    val bookmarked = stored.bookmarks.any { it.url == url }
+    val canBookmark = !stored.loading && host.openingUrl == null && url.isNotEmpty()
+    val bookmarkNotice by start.notice.collectAsStateWithLifecycle()
+    val domain = site.domain.takeIf { url.isNotEmpty() }
     LaunchedEffect(host.webView, domain) { host.zoom = domain?.let { settings.zoom(it).first() } ?: DEFAULT_ZOOM }
 
     // Not for a page that had already loaded when it was shown again.
@@ -108,7 +118,9 @@ private fun PageChrome(
     BrowsingChrome(
         BrowsingState(
             PageInfo(
-                siteOf(url, if (host.openingUrl == null) host.pageTitle else ""),
+                site,
+                bookmarked = bookmarked,
+                canBookmark = canBookmark,
                 secure = url.startsWith("https://"),
                 canGoBack = host.canGoBack,
                 canGoForward = host.canGoForward,
@@ -117,7 +129,7 @@ private fun PageChrome(
             progress = if (loading) host.progress / 100f else null,
             showHint = hint,
             showControls = navigator.controls && host.crashedUrl == null,
-            notice = notice,
+            notice = bookmarkNotice?.let { stringResource(it) } ?: notice,
         ),
         onEvent = { event ->
             when (event) {
@@ -145,7 +157,17 @@ private fun PageChrome(
                     host.stop()
                 }
 
+                BrowsingEvent.AddBookmark -> {
+                    if (navigator.controls && canBookmark &&
+                        host.openingUrl == null && url == host.pageUrl
+                    ) {
+                        notice = null
+                        start.add(site)
+                    }
+                }
+
                 BrowsingEvent.Zoom -> {
+                    start.clearNotice()
                     val zoom = nextZoom(host.zoom)
                     host.zoom = zoom
                     notice = resources.getString(R.string.zoom_level, zoom)
@@ -165,7 +187,7 @@ private fun PageChrome(
                     navigator.show(Screen.Settings)
                 }
 
-                // Bookmarks come with task 2.13, dialogs with 2.15 and errors with 2.16.
+                // Dialogs come with task 2.15 and errors with 2.16.
                 else -> {}
             }
         },

@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface BookmarkDao {
-    @Query("SELECT * FROM bookmarks ORDER BY position")
+    @Query("SELECT * FROM bookmarks ORDER BY position, id")
     fun observe(): Flow<List<Bookmark>>
 
     @Query("SELECT * FROM bookmarks WHERE url = :url")
@@ -18,19 +18,34 @@ interface BookmarkDao {
     suspend fun get(id: Long): Bookmark?
 
     /** Adds a bookmark after the last one, or returns the existing one's id when [url] is already bookmarked. */
-    @Transaction
     suspend fun add(
         url: String,
         title: String,
         createdAt: Long,
-    ): Long =
-        find(url)?.id ?: insert(Bookmark(url = url, title = title, position = nextPosition(), createdAt = createdAt))
+    ): Long = addOnce(url, title, createdAt).id
 
-    @Query("UPDATE bookmarks SET title = :title WHERE id = :id")
+    data class Addition(
+        val id: Long,
+        val inserted: Boolean,
+    )
+
+    @Transaction
+    suspend fun addOnce(
+        url: String,
+        title: String,
+        createdAt: Long,
+    ): Addition {
+        find(url)?.let { return Addition(it.id, false) }
+        val id = insert(Bookmark(url = url, title = title, position = nextPosition(), createdAt = createdAt))
+        return Addition(id, true)
+    }
+
+    @Query("UPDATE bookmarks SET title = :title WHERE id = :id AND (:expected IS NULL OR title = :expected)")
     suspend fun rename(
         id: Long,
         title: String,
-    )
+        expected: String? = null,
+    ): Int
 
     @Query("UPDATE bookmarks SET iconFile = :iconFile WHERE id = :id")
     suspend fun setIcon(
@@ -40,10 +55,15 @@ interface BookmarkDao {
 
     /** Removes a bookmark and closes the gap, so positions stay 0 to n - 1. */
     @Transaction
-    suspend fun remove(id: Long) {
-        val bookmark = get(id) ?: return
+    suspend fun remove(
+        id: Long,
+        expected: String? = null,
+    ): Boolean {
+        val bookmark = get(id) ?: return false
+        if (expected != null && bookmark.title != expected) return false
         delete(id)
         closeGap(bookmark.position)
+        return true
     }
 
     /**
@@ -60,6 +80,31 @@ interface BookmarkDao {
         val neighbour = atPosition(bookmark.position + step) ?: return false
         setPosition(neighbour.id, bookmark.position)
         setPosition(bookmark.id, neighbour.position)
+        return true
+    }
+
+    @Query("SELECT * FROM bookmarks ORDER BY position, id")
+    suspend fun ordered(): List<Bookmark>
+
+    /** Commit a preview only if the underlying row is still the one the user moved. */
+    @Transaction
+    suspend fun drop(
+        original: List<Long>,
+        from: Int,
+        to: Int,
+    ): Boolean {
+        val current = ordered()
+        if (from !in original.indices || to !in original.indices || current.map { it.id } != original) return false
+        for ((index, bookmark) in current.withIndex()) {
+            val position =
+                when {
+                    index !in minOf(from, to)..maxOf(from, to) -> index
+                    index == from -> to
+                    from < to -> index - 1
+                    else -> index + 1
+                }
+            if (bookmark.position != position) setPosition(bookmark.id, position)
+        }
         return true
     }
 

@@ -21,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import rs.bonge.tvbrowser.address.Address
@@ -42,8 +43,8 @@ import rs.bonge.tvbrowser.navigation.Screen
 import rs.bonge.tvbrowser.settings.SettingsScreen
 import rs.bonge.tvbrowser.settings.SettingsState
 import rs.bonge.tvbrowser.sites.siteOf
+import rs.bonge.tvbrowser.start.Start
 import rs.bonge.tvbrowser.start.StartEvent
-import rs.bonge.tvbrowser.start.StartScreen
 import rs.bonge.tvbrowser.start.StartViewModel
 import javax.inject.Inject
 
@@ -95,7 +96,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 LaunchedEffect(debugIntent) { debugIntent?.let(::openDebugPage) }
-                BrowserScreen(host, navigator, cursor, settings, keyCounter)
+                val notice by start.notice.collectAsStateWithLifecycle()
+                val failures by start.failures.collectAsStateWithLifecycle()
+                LaunchedEffect(notice, failures) {
+                    if (notice != null) {
+                        delay(3_000)
+                        start.clearNotice()
+                    }
+                }
+                BrowserScreen(host, navigator, cursor, settings, keyCounter, start)
                 NavDisplay(
                     backStack = navigator.backStack,
                     onBack = ::goBack,
@@ -125,11 +134,10 @@ class MainActivity : ComponentActivity() {
                 // The page still loaded, or the last one when the app has just started.
                 val open = host.pageUrl?.let { siteOf(it, host.pageTitle) } ?: stored.continueWith
                 val covered = !navigator.inFront(Screen.Start)
-                // Voice and the bookmark actions come with tasks 2.10 to 2.13.
                 val state = stored.copy(continueWith = open, covered = covered, editing = navigator.editingStart)
-                StartScreen(state, onEvent = { event ->
+                Start(start, state, onEvent = { event ->
                     // While this screen fades out it still has focus, and a second press must not open a page twice.
-                    if (!navigator.inFront(Screen.Start)) return@StartScreen
+                    if (!navigator.inFront(Screen.Start)) return@Start
                     when (event) {
                         StartEvent.Search -> {
                             navigator.type()
