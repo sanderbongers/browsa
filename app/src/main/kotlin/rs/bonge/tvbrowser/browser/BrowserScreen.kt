@@ -55,6 +55,7 @@ fun BrowserScreen(
     LaunchedEffect(crashed) { if (crashed) navigator.closeControls() }
     Box(modifier.fillMaxSize()) {
         val pageShown = navigator.showingPage && !crashed
+        LaunchedEffect(pageShown) { if (pageShown) host.recordShownPage() }
         val pageFocused = host.acceptsPageKeys
         key(host.webView) {
             AndroidView(

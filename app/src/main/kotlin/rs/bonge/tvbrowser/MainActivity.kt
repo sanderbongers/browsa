@@ -10,11 +10,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -35,9 +37,11 @@ import rs.bonge.tvbrowser.browser.isSelect
 import rs.bonge.tvbrowser.data.IconStore
 import rs.bonge.tvbrowser.data.settings.LastPage
 import rs.bonge.tvbrowser.data.settings.SettingsStore
+import rs.bonge.tvbrowser.design.SafeArea
 import rs.bonge.tvbrowser.design.TvBrowserTheme
-import rs.bonge.tvbrowser.history.HistoryScreen
-import rs.bonge.tvbrowser.history.HistoryState
+import rs.bonge.tvbrowser.design.components.Notice
+import rs.bonge.tvbrowser.history.History
+import rs.bonge.tvbrowser.history.HistoryViewModel
 import rs.bonge.tvbrowser.navigation.Navigator
 import rs.bonge.tvbrowser.navigation.Screen
 import rs.bonge.tvbrowser.settings.SettingsScreen
@@ -56,6 +60,7 @@ class MainActivity : ComponentActivity() {
 
     private val start: StartViewModel by viewModels()
     private val address: AddressViewModel by viewModels()
+    private val history: HistoryViewModel by viewModels()
 
     private lateinit var navigator: Navigator
     private lateinit var host: BrowserHost
@@ -82,6 +87,7 @@ class MainActivity : ComponentActivity() {
                 lifecycleScope,
                 onRemoteKey = ::handlePageKey,
                 onPageLoaded = ::rememberPage,
+                history = history,
             )
         cursor = Cursor(host, resources.displayMetrics.density)
         val restored = savedInstanceState?.let(host::restoreState) == true
@@ -92,7 +98,7 @@ class MainActivity : ComponentActivity() {
                     // After the process was killed with a page open whose history could not be saved: the last page.
                     if (Screen.Browsing in navigator.backStack && !restored) {
                         val page = settings.settings.first().lastPage
-                        if (page != null) host.open(page.url) else navigator.showStart()
+                        if (page != null) host.open(page.url, restoringSession = true) else navigator.showStart()
                     }
                 }
                 LaunchedEffect(debugIntent) { debugIntent?.let(::openDebugPage) }
@@ -121,6 +127,16 @@ class MainActivity : ComponentActivity() {
                         },
                         onClose = ::goBack,
                     )
+                }
+                val error by history.error.collectAsStateWithLifecycle()
+                error?.let { message ->
+                    Box(Modifier.fillMaxSize()) {
+                        Notice(getString(message), Modifier.align(Alignment.BottomCenter).padding(SafeArea))
+                    }
+                    LaunchedEffect(message) {
+                        delay(3_000)
+                        history.error.compareAndSet(message, null)
+                    }
                 }
             }
         }
@@ -170,9 +186,10 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize())
             }
 
-            // History and settings are wired to their data in tasks 2.14 and 2.18.
             Screen.History -> {
-                HistoryScreen(HistoryState(), onEvent = {})
+                History(history, navigator.inFront(Screen.History)) { url ->
+                    if (navigator.inFront(Screen.History)) openPage(url)
+                }
             }
 
             Screen.Settings -> {
@@ -224,9 +241,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        navigator.save(outState)
         host.saveState(outState)
+        navigator.save(outState)
+        // Save the model's pending visit after the host has settled outstanding WebView callbacks.
+        super.onSaveInstanceState(outState)
     }
 
     // The restriction Lint reports is on androidx's own override, not on the platform method this overrides.

@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -38,7 +39,10 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 /**
@@ -54,6 +58,9 @@ class MainActivityTest {
 
     private lateinit var activity: MainActivity
     private val touchRequested = AtomicBoolean()
+    private val redirectFirst = AtomicBoolean()
+    private val slowPage = AtomicBoolean()
+    private val releaseImage = CountDownLatch(1)
 
     private fun search() = compose.onNodeWithText("Search or type a web address")
 
@@ -121,6 +128,18 @@ class MainActivityTest {
                     .orEmpty()
             val path = request.split(" ").getOrNull(1)
             if (path == "/silent") return@thread
+            if (path == "/slow.gif") {
+                socket.use { releaseImage.await(15, TimeUnit.SECONDS) }
+                return@thread
+            }
+            if (path == "/first" && redirectFirst.get()) {
+                socket.use {
+                    it.getOutputStream().write(
+                        "HTTP/1.1 302 Found\r\nLocation: /second\r\nConnection: close\r\n\r\n".toByteArray(),
+                    )
+                }
+                return@thread
+            }
             if (path == "/touch.png" || path == "/small.png") {
                 val touch = path == "/touch.png"
                 if (touch) touchRequested.set(true)
@@ -140,8 +159,16 @@ class MainActivityTest {
                 } else {
                     ""
                 }
-            val head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n"
-            socket.use { it.getOutputStream().write("$head<title>Page $path</title>$links<p>Text".toByteArray()) }
+            val head =
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n" +
+                    "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+            val body =
+                if (slowPage.get() && path == "/first") {
+                    """<a id="next" style="position:fixed;inset:0" href="/new">Next</a><img src="/slow.gif">"""
+                } else {
+                    "<p>Text"
+                }
+            socket.use { it.getOutputStream().write("$head<title>Page $path</title>$links$body".toByteArray()) }
         }
     }
 
@@ -259,6 +286,557 @@ class MainActivityTest {
             compose.waitUntil(5_000) { page().visibility == View.INVISIBLE }
             compose.waitForIdle()
             search().assertIsFocused()
+        }
+
+    private fun tapLoadingLink() {
+        val linkReady = AtomicBoolean()
+        compose.waitUntil(5_000) {
+            compose.runOnUiThread {
+                page().evaluateJavascript("document.elementFromPoint(10, 10)?.id") {
+                    linkReady.set(it == "\"next\"")
+                }
+            }
+            linkReady.get()
+        }
+        compose.runOnUiThread {
+            assertTrue(page().progress < 100)
+            val down = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val tap = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, 24f, 24f, 0)
+                page().dispatchTouchEvent(tap)
+                tap.recycle()
+            }
+        }
+    }
+
+    @Test
+    fun followingALinkWhileTheRestoredPageIsStillLoadingRecordsTheDestination(): Unit =
+        serve().use { server ->
+            val base = "http://127.0.0.1:${server.localPort}"
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity = it }
+                enterAddress("$base/first")
+                waitForPage("$base/first")
+                slowPage.set(true)
+                try {
+                    scenario.recreate()
+                    scenario.onActivity { activity = it }
+                    tapLoadingLink()
+                    waitForPage("$base/new")
+                    val dao = (activity.application as TvBrowserApplication).history
+                    compose.waitUntil(5_000) {
+                        runBlocking { dao.ordered().any { it.url == "$base/new" && it.title == "Page /new" } }
+                    }
+                } finally {
+                    releaseImage.countDown()
+                }
+            }
+        }
+
+    @Test
+    fun redirectWhileRestoringThePageStackDoesNotRecordAVisit(): Unit =
+        serve().use { server ->
+            val base = "http://127.0.0.1:${server.localPort}"
+            val first = "$base/first"
+            val second = "$base/second"
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity = it }
+                enterAddress(second)
+                waitForPage(second)
+                compose.runOnUiThread { page().loadUrl(first) }
+                waitForPage(first)
+                val dao = (activity.application as TvBrowserApplication).history
+
+                fun rows() = runBlocking { dao.ordered().filter { it.url.startsWith("$base/") } }
+                compose.waitUntil(5_000) { rows().firstOrNull()?.title == "Page /first" }
+                val before = rows()
+                assertEquals(listOf(first, second), before.map { it.url })
+
+                redirectFirst.set(true)
+                scenario.recreate()
+                scenario.onActivity { activity = it }
+                waitForPage(second)
+                assertTrue(compose.runOnUiThread { page().canGoBack() })
+                holdSelect()
+                enterAddress("$base/new")
+                waitForPage("$base/new")
+                compose.waitUntil(5_000) { rows().firstOrNull()?.title == "Page /new" }
+                assertEquals(before, rows().drop(1))
+            }
+        }
+
+    private val history get() = (activity.application as TvBrowserApplication).history
+
+    private fun visits(base: String) = runBlocking { history.ordered().filter { it.url.startsWith("$base/") } }
+
+    private fun awaitCount(
+        url: String,
+        count: Int,
+    ) = compose.waitUntil(5_000) {
+        runBlocking { history.ordered().singleOrNull { it.url == url }?.visitCount } == count
+    }
+
+    private fun withFirstPage(check: (String) -> Unit) =
+        serve().use { server ->
+            val base = "http://127.0.0.1:${server.localPort}"
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity = it }
+                enterAddress("$base/first")
+                waitForPage("$base/first")
+                compose.waitUntil(5_000) { visits(base).singleOrNull()?.title == "Page /first" }
+                awaitCount("$base/first", 1)
+                check(base)
+            }
+        }
+
+    private fun showPageHistory() {
+        holdSelect()
+        compose.onNodeWithContentDescription("History").requestFocus()
+        compose.press(Key.DirectionCenter)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Clear history").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun askToClear() {
+        compose.onNodeWithText("Clear history").requestFocus()
+        compose.press(Key.DirectionCenter)
+        compose.onNodeWithText("Cancel").assertIsFocused()
+    }
+
+    private fun confirmClear() {
+        compose.press(Key.DirectionRight)
+        compose.onNodeWithText("Clear").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Clear history?").fetchSemanticsNodes().isEmpty() }
+    }
+
+    private fun javascript(script: String): String {
+        val result = AtomicReference<String>()
+        compose.runOnUiThread { page().evaluateJavascript(script, result::set) }
+        compose.waitUntil(5_000) { result.get() != null }
+        return result.get()
+    }
+
+    private fun awaitHiddenPage(url: String) {
+        compose.waitUntil(10_000) {
+            compose.runOnUiThread { page().url == url && page().progress == 100 } &&
+                runBlocking {
+                    activity.settings.settings
+                        .first()
+                        .lastPage
+                        ?.url == url
+                }
+        }
+    }
+
+    @Test
+    fun hiddenPageCannotChangeHistoryUnderAnOpenDialog() =
+        withFirstPage { base ->
+            val first = "$base/first"
+            val second = "$base/second"
+            val before = visits(base)
+            showPageHistory()
+            askToClear()
+            javascript("document.title = 'Changed'; location.href = '/second'")
+            awaitHiddenPage(second)
+            assertEquals(before, visits(base))
+            compose.onNodeWithText("Cancel").assertIsFocused()
+            compose.press(Key.DirectionCenter)
+            compose.onNodeWithText("Clear history").assertIsFocused()
+            assertEquals(before, visits(base))
+            back()
+            waitForPage(second)
+            awaitCount(second, 1)
+            assertEquals(before, visits(base).filter { it.url == first })
+
+            showPageHistory()
+            back()
+            waitForPage(second)
+            holdSelect()
+            assertEquals(1, visits(base).single { it.url == second }.visitCount)
+            compose.onNodeWithContentDescription("Reload").requestFocus()
+            compose.press(Key.DirectionCenter)
+            waitForPage(second)
+            awaitCount(second, 2)
+
+            holdSelect()
+            enterAddress("$base/new")
+            waitForPage("$base/new")
+            awaitCount("$base/new", 1)
+            assertEquals(2, visits(base).single { it.url == second }.visitCount)
+            val previous =
+                compose.runOnUiThread {
+                    val stack = page().copyBackForwardList()
+                    stack.getItemAtIndex(stack.currentIndex - 1)?.url
+                }
+            assertEquals(second, previous)
+            back()
+            waitForPage(second)
+            awaitCount(second, 3)
+            assertEquals(before, visits(base).filter { it.url == first })
+        }
+
+    @Test
+    fun onlyTheLatestUnseenPageCountsWhenHistoryCloses() =
+        withFirstPage { base ->
+            val before = visits(base)
+            showPageHistory()
+            javascript("location.href = '/second'")
+            awaitHiddenPage("$base/second")
+            javascript("location.href = '/new'")
+            awaitHiddenPage("$base/new")
+            assertEquals(before, visits(base))
+            back()
+            waitForPage("$base/new")
+            awaitCount("$base/new", 1)
+            assertEquals(before, visits(base).filter { it.url != "$base/new" })
+        }
+
+    @Test
+    fun clearDropsTheUnseenPageAndAllowsALaterBackVisit() =
+        withFirstPage { base ->
+            // Clear affects every origin on the disposable emulator.
+            val before = runBlocking { history.ordered() }
+            check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish") && BuildConfig.DEBUG)
+            check(before.all { it.url.startsWith("http://127.0.0.1:") || it.url.startsWith("http://localhost:") })
+            try {
+                showPageHistory()
+                askToClear()
+                javascript("location.href = '/second'")
+                awaitHiddenPage("$base/second")
+                confirmClear()
+                compose.waitUntil(5_000) {
+                    compose.onAllNodesWithText("Pages you visit appear here.").fetchSemanticsNodes().isNotEmpty()
+                }
+                back()
+                waitForPage("$base/second")
+                compose.runOnUiThread { page().loadUrl("$base/new") }
+                waitForPage("$base/new")
+                awaitCount("$base/new", 1)
+                assertEquals(listOf("$base/new"), visits(base).map { it.url })
+                back()
+                waitForPage("$base/second")
+                awaitCount("$base/second", 1)
+            } finally {
+                runBlocking {
+                    val remaining = history.ordered().map { it.url }.toSet()
+                    before
+                        .filter {
+                            !it.url.startsWith(
+                                "$base/",
+                            ) && it.url !in remaining
+                        }.forEach { history.insert(it) }
+                }
+            }
+        }
+
+    @Test
+    fun rejectedClearKeepsTheUnseenVisitForReveal() =
+        withFirstPage { base ->
+            showPageHistory()
+            askToClear()
+            javascript("location.href = '/second'")
+            awaitHiddenPage("$base/second")
+            runBlocking { history.recordVisit("$base/icons", "Added while confirming", System.currentTimeMillis()) }
+            val changed = visits(base)
+            confirmClear()
+            val conflict = activity.getString(R.string.history_changed)
+            compose.waitUntil(5_000) { compose.onAllNodesWithText(conflict).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(changed, visits(base))
+            back()
+            compose.waitUntil(5_000) { compose.onAllNodesWithText(conflict).fetchSemanticsNodes().isEmpty() }
+            if (!compose.runOnUiThread { page().isShown }) {
+                compose.onNodeWithText("Added while confirming").assertExists()
+                back()
+            }
+            waitForPage("$base/second")
+            awaitCount("$base/second", 1)
+            assertEquals(changed, visits(base).filter { it.url != "$base/second" })
+        }
+
+    @Test
+    fun hiddenReloadOfTheSameAddressCountsOnlyWhenRevealed() =
+        withFirstPage { base ->
+            val first = "$base/first"
+            showPageHistory()
+            javascript("window.beforeReload = true")
+            compose.runOnUiThread { page().reload() }
+            compose.waitUntil(10_000) {
+                javascript(
+                    "!window.beforeReload && document.readyState === 'complete' && document.title === 'Page /first'",
+                ) ==
+                    "true"
+            }
+            awaitHiddenPage(first)
+            assertEquals(1, visits(base).single().visitCount)
+            back()
+            waitForPage(first)
+            awaitCount(first, 2)
+        }
+
+    @Test
+    fun onlyNewBackStackEntriesCountAfterAnInPlaceAddressRewrite() =
+        withFirstPage { base ->
+            showPageHistory()
+            val index = compose.runOnUiThread { page().copyBackForwardList().currentIndex }
+            javascript("history.replaceState(null, '', '/second')")
+            compose.waitUntil(5_000) { compose.runOnUiThread { page().url == "$base/second" } }
+            assertEquals(index, compose.runOnUiThread { page().copyBackForwardList().currentIndex })
+            back()
+            waitForPage("$base/second")
+            showPageHistory()
+            val beforePush = visits(base)
+            assertEquals(1, beforePush.sumOf { it.visitCount })
+            javascript("history.pushState(null, '', '/new')")
+            compose.waitUntil(
+                5_000,
+            ) { compose.runOnUiThread { page().copyBackForwardList().currentIndex == index + 1 } }
+            assertEquals(beforePush, visits(base))
+            back()
+            waitForPage("$base/new")
+            awaitCount("$base/new", 1)
+            assertEquals(2, visits(base).sumOf { it.visitCount })
+        }
+
+    @Test
+    fun visibleAddressReplacementsAddNoVisitsAndEveryPushedEntryCounts() =
+        withFirstPage { base ->
+            fun index() = compose.runOnUiThread { page().copyBackForwardList().currentIndex }
+
+            val firstIndex = index()
+            for (path in listOf("/second", "/icons")) {
+                javascript("history.replaceState(null, '', '$path')")
+                waitForPage(base + path)
+                assertEquals(firstIndex, index())
+            }
+
+            val pushed = "$base/new"
+            for (offset in 1..2) {
+                javascript("history.pushState(null, '', '/new')")
+                waitForPage(pushed)
+                compose.waitUntil(5_000) { index() == firstIndex + offset }
+            }
+
+            compose.runOnUiThread { page().loadUrl("$base/") }
+            waitForPage("$base/")
+            awaitCount("$base/", 1)
+            assertEquals(
+                mapOf("$base/first" to 1, pushed to 2, "$base/" to 1),
+                visits(base).associate { it.url to it.visitCount },
+            )
+        }
+
+    @Test
+    fun recreatingHistoryKeepsTheUnseenPageUntilItsFirstReveal(): Unit =
+        serve().use { server ->
+            val base = "http://127.0.0.1:${server.localPort}"
+            val first = "$base/first"
+            val second = "$base/second"
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity = it }
+                enterAddress(first)
+                waitForPage(first)
+                compose.waitUntil(5_000) { visits(base).singleOrNull()?.title == "Page /first" }
+                val before = visits(base)
+                showPageHistory()
+                javascript("location.href = '/second'")
+                awaitHiddenPage(second)
+                assertEquals(before, visits(base))
+
+                scenario.recreate()
+                scenario.onActivity { activity = it }
+                compose.waitUntil(5_000) {
+                    compose.onAllNodesWithText("Clear history").fetchSemanticsNodes().isNotEmpty()
+                }
+                awaitHiddenPage(second)
+                assertTrue(compose.runOnUiThread { !page().isShown })
+                assertEquals(before, visits(base))
+
+                back()
+                waitForPage(second)
+                awaitCount(second, 1)
+                showPageHistory()
+                back()
+                waitForPage(second)
+                compose.runOnUiThread { page().loadUrl("$base/new") }
+                waitForPage("$base/new")
+                awaitCount("$base/new", 1)
+                assertEquals(before, visits(base).filter { it.url == first })
+                assertEquals(1, visits(base).single { it.url == second }.visitCount)
+            }
+        }
+
+    @Test
+    fun pushedAddressesCountAfterTheWebViewBackStackRolls(): Unit =
+        serve().use { server ->
+            val base = "http://127.0.0.1:${server.localPort}"
+            val first = "$base/first"
+            val fragments = (1..52).map { "$first#visit-$it" }
+            val rewritten = "$first#rewrite"
+            val last = "$first#last"
+            val committed = "$base/new"
+
+            fun stackUrls() =
+                compose.runOnUiThread {
+                    val stack = page().copyBackForwardList()
+                    (0 until stack.size).map { stack.getItemAtIndex(it).url }
+                }
+
+            try {
+                ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                    scenario.onActivity { activity = it }
+                    enterAddress(first)
+                    waitForPage(first)
+                    awaitCount(first, 1)
+                    for (url in fragments) {
+                        javascript("history.pushState(null, '', '$url')")
+                        waitForPage(url)
+                    }
+                    val retained = stackUrls()
+                    assertEquals(fragments.takeLast(50), retained)
+
+                    javascript("history.replaceState(null, '', '$rewritten')")
+                    waitForPage(rewritten)
+                    val afterRewrite = retained.dropLast(1) + rewritten
+                    assertEquals(afterRewrite, stackUrls())
+                    javascript("history.pushState(null, '', '$last')")
+                    waitForPage(last)
+                    assertEquals(afterRewrite.drop(1) + last, stackUrls())
+
+                    compose.runOnUiThread { page().loadUrl(committed) }
+                    waitForPage(committed)
+                    awaitCount(committed, 1)
+                    val expected = (fragments + listOf(first, last, committed)).associateWith { 1 }
+                    assertEquals(expected, visits(base).associate { it.url to it.visitCount })
+                }
+            } finally {
+                if (::activity.isInitialized) {
+                    runBlocking {
+                        history.ordered().filter { it.url.startsWith("$first#") }.forEach { history.remove(it.id) }
+                    }
+                }
+            }
+        }
+
+    @Test
+    fun rollingIdenticalBackStackEntriesDistinguishRewritesFromPushes() =
+        withFirstPage { base ->
+            val first = "$base/first"
+            val rewritten = "$base/icons"
+            val second = "$base/second"
+            val committed = "$base/new"
+
+            fun stackUrls() =
+                compose.runOnUiThread {
+                    val stack = page().copyBackForwardList()
+                    (0 until stack.size).map { stack.getItemAtIndex(it).url }
+                }
+
+            for (step in 1 until 50) {
+                javascript("history.pushState($step, '', '$first')")
+            }
+            val full = List(50) { first }
+            assertEquals(full, stackUrls())
+            awaitCount(first, 50)
+
+            javascript("history.replaceState('renamed', '', '$rewritten')")
+            waitForPage(rewritten)
+            assertEquals(full.dropLast(1) + rewritten, stackUrls())
+            javascript("history.replaceState('restored', '', '$first')")
+            waitForPage(first)
+            assertEquals(full, stackUrls())
+            assertEquals(mapOf(first to 50), visits(base).associate { it.url to it.visitCount })
+
+            javascript("history.pushState('same', '', '$first')")
+            assertEquals("\"same\"", javascript("history.state"))
+            assertEquals(full, stackUrls())
+            javascript("history.pushState('different', '', '$second')")
+            waitForPage(second)
+            assertEquals(full.drop(1) + second, stackUrls())
+            compose.runOnUiThread { page().loadUrl(committed) }
+            waitForPage(committed)
+            awaitCount(committed, 1)
+            assertEquals(
+                mapOf(first to 51, second to 1, committed to 1),
+                visits(base).associate { it.url to it.visitCount },
+            )
+        }
+
+    @Test
+    fun interleavedPushesInOneScriptCountOnceEachAndSyntheticEventsAddNoVisit() =
+        withFirstPage { base ->
+            val first = "$base/first"
+            val second = "$base/second"
+            val next = "$base/new"
+            val committed = "$base/"
+            val synthetic =
+                javascript(
+                    """
+                    const event = new NavigationCurrentEntryChangeEvent('currententrychange', {
+                        navigationType: 'push', from: navigation.currentEntry
+                    });
+                    navigation.dispatchEvent(event) && !event.isTrusted
+                    """.trimIndent(),
+                )
+            assertEquals("true", synthetic)
+            val index = compose.runOnUiThread { page().copyBackForwardList().currentIndex }
+            javascript(
+                """
+                history.pushState(1, '', '/second');
+                history.replaceState(2, '', '/icons');
+                history.pushState(3, '', '/new');
+                history.pushState(4, '', '/new');
+                history.replaceState(5, '', '/icons');
+                history.pushState(6, '', '/second');
+                """.trimIndent(),
+            )
+            waitForPage(second)
+            assertEquals(index + 4, compose.runOnUiThread { page().copyBackForwardList().currentIndex })
+            compose.runOnUiThread { page().loadUrl(committed) }
+            waitForPage(committed)
+            awaitCount(committed, 1)
+            assertEquals(
+                mapOf(first to 1, second to 2, next to 2, committed to 1),
+                visits(base).associate { it.url to it.visitCount },
+            )
+        }
+
+    @Test
+    fun tappingASameDocumentLinkDuringRestoreRecordsTheNewEntry(): Unit =
+        serve().use { server ->
+            val base = "http://127.0.0.1:${server.localPort}"
+            val first = "$base/first"
+            val second = "$base/second"
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity = it }
+                enterAddress(first)
+                waitForPage(first)
+                awaitCount(first, 1)
+                slowPage.set(true)
+                try {
+                    scenario.recreate()
+                    scenario.onActivity { activity = it }
+                    compose.waitUntil(5_000) {
+                        javascript("document.elementFromPoint(10, 10)?.id") == "\"next\""
+                    }
+                    javascript(
+                        """
+                        document.getElementById('next').addEventListener('click', event => {
+                            event.preventDefault();
+                            if (event.isTrusted) history.pushState('clicked', '', '/second');
+                        });
+                        """.trimIndent(),
+                    )
+                    tapLoadingLink()
+                    compose.waitUntil(5_000) { compose.runOnUiThread { page().url == second } }
+                    assertEquals("\"clicked\"", javascript("history.state"))
+                    assertTrue(compose.runOnUiThread { page().isShown && page().progress < 100 })
+                    awaitCount(second, 1)
+                    assertTrue(compose.runOnUiThread { page().progress < 100 })
+                    assertEquals(mapOf(first to 1, second to 1), visits(base).associate { it.url to it.visitCount })
+                } finally {
+                    releaseImage.countDown()
+                }
+            }
         }
 
     @Test

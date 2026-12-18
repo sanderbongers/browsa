@@ -3,6 +3,7 @@ package rs.bonge.tvbrowser.address
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -80,15 +81,20 @@ class AddressViewModel
         private suspend fun pagesFor(text: String): List<Suggestion.Page> {
             if (text.isBlank()) return emptyList()
             val stored = bookmarks.observe().first()
-            val marked = stored.filter { matchesTyped(text, it.title, it.url) }
-            val urls = stored.mapTo(mutableSetOf()) { it.url }
+            val marked = stored.filter { matchesTyped(text, it.title, it.url) }.take(MAX_SUGGESTIONS)
+            val urls = marked.mapTo(mutableSetOf()) { it.url }
             val visited =
-                history
-                    .suggest(text, HISTORY_CANDIDATES)
-                    .filter { it.url !in urls && matchesTyped(text, it.title, it.url) }
-            return (marked.map { siteOf(it.url, it.title) } + visited.map { siteOf(it.url, it.title) })
-                .take(MAX_SUGGESTIONS)
-                .map(Suggestion::Page)
+                try {
+                    history.suggest(text, MAX_SUGGESTIONS - marked.size, urls)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            val byUrl = stored.associateBy { it.url }
+            val bookmarkSites = marked.map { siteOf(it.url, it.title) }
+            val historySites = visited.map { siteOf(it.url, byUrl[it.url]?.title ?: it.title) }
+            return (bookmarkSites + historySites).map(Suggestion::Page)
         }
 
         /** The engine's suggestions, when they are on. What may become an address is not sent (SPEC 8.4). */
@@ -117,8 +123,5 @@ class AddressViewModel
 
 /** Up to six rows, of which four stay above Gboard (SPEC 5.4). */
 const val MAX_SUGGESTIONS = 6
-
-// More than fit, because the index also matches "https" and "www", which matchesTyped leaves out.
-private const val HISTORY_CANDIDATES = 100
 
 private const val TYPING_PAUSE_MS = 200L

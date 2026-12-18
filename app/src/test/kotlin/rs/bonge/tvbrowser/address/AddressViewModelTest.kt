@@ -100,6 +100,24 @@ class AddressViewModelTest {
         }
 
     @Test
+    fun searchingByTheVisitedTitleFindsARenamedBookmark() =
+        runTest {
+            val url = "https://radio.invalid/"
+            history.recordVisit(url, "Weather forecast", 1)
+            bookmarks.add(url, "Home", 1)
+            bookmarks.add("https://news.invalid/", "Forecast news", 2)
+            val model = viewModel(settings())
+            model.type("forecast")
+            val pages =
+                model.state
+                    .first { it.suggestions.isNotEmpty() }
+                    .suggestions
+                    .filterIsInstance<Suggestion.Page>()
+            assertEquals(listOf("Forecast news", "Home"), pages.map { it.site.title })
+            assertEquals(url, pages.last().site.url)
+        }
+
+    @Test
     fun showsAtMostSixRows() =
         runTest {
             repeat(8) { bookmarks.add("https://nos.nl/$it", "NOS $it", 1) }

@@ -19,10 +19,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import rs.bonge.tvbrowser.R
 import rs.bonge.tvbrowser.browser.SCRIM_ALPHA
+import rs.bonge.tvbrowser.browser.isSelect
 import rs.bonge.tvbrowser.design.Palette
 import rs.bonge.tvbrowser.design.SafeArea
 import rs.bonge.tvbrowser.design.Size
@@ -42,7 +45,7 @@ import rs.bonge.tvbrowser.design.components.tryFocus
 import rs.bonge.tvbrowser.sites.Site
 import rs.bonge.tvbrowser.sites.artwork
 
-/** One visit to a page. A page visited twice is two visits, told apart by [id]. */
+/** The most recent visit to a URL. */
 data class Visit(
     val id: Long,
     val site: Site,
@@ -59,6 +62,7 @@ data class HistoryState(
     /** The visit whose Remove panel is open. */
     val removing: Long? = null,
     val confirmClear: Boolean = false,
+    val failed: Boolean = false,
 )
 
 sealed interface HistoryEvent {
@@ -113,14 +117,17 @@ fun HistoryScreen(
                 }
             }
             if (empty) {
-                EmptyState(stringResource(R.string.no_history), Modifier.padding(top = Space.S32))
+                EmptyState(
+                    stringResource(if (state.failed) R.string.history_read_failed else R.string.no_history),
+                    Modifier.padding(top = Space.S32),
+                )
             } else {
                 Entries(state, onEvent, first) { rowFocus.getOrPut(it) { FocusRequester() } }
             }
         }
         if (state.confirmClear) ClearDialog(onEvent)
     }
-    LaunchedEffect(Unit) { if (!empty) first.focusWhenShown() }
+    LaunchedEffect(empty) { if (!empty) first.focusWhenShown() }
     ReturnFocus(state.removing) { if (rowFocus[it]?.tryFocus() != true) first.tryFocus() }
     ReturnFocus(state.confirmClear.takeIf { it }) { clear.tryFocus() }
 }
@@ -145,6 +152,10 @@ private fun Entries(
                     Modifier
                         .focusRequester(focusFor(visit.id))
                         .then(if (visit.id == firstVisit) Modifier.focusRequester(first) else Modifier)
+                        .remoteSelect(
+                            onPress = { onEvent(HistoryEvent.Open(site)) },
+                            onHold = { onEvent(HistoryEvent.ShowRemove(visit.id)) },
+                        )
                 Column {
                     // While the Remove panel is open, only the panel takes focus.
                     Box(Modifier.inert(state.removing != null)) {
@@ -176,7 +187,7 @@ private fun RemovePanel(
         TvRow(
             stringResource(R.string.remove),
             { onEvent(HistoryEvent.Remove(visit)) },
-            Modifier.focusRequester(remove),
+            Modifier.focusRequester(remove).remoteSelect({ onEvent(HistoryEvent.Remove(visit)) }),
             rowSize = RowSize.Action,
             icon = painterResource(R.drawable.ic_delete),
         )
@@ -195,9 +206,44 @@ private fun ClearDialog(onEvent: (HistoryEvent) -> Unit) {
             TvButton(stringResource(R.string.cancel), {
                 onEvent(HistoryEvent.Clear(confirmed = false))
             }, Modifier.focusRequester(cancel))
-            TvButton(stringResource(R.string.clear), { onEvent(HistoryEvent.Clear(confirmed = true)) })
+            val confirm = { onEvent(HistoryEvent.Clear(confirmed = true)) }
+            TvButton(stringResource(R.string.clear), confirm, Modifier.remoteSelect(confirm))
         }
     }
     // Cancel takes focus, so a stray Select does not wipe history.
     LaunchedEffect(Unit) { cancel.focusWhenShown() }
+}
+
+// A hold moves focus to Remove. Its repeats and release must never confirm the action.
+@Composable
+private fun Modifier.remoteSelect(
+    onPress: () -> Unit,
+    onHold: (() -> Unit)? = null,
+): Modifier {
+    val press = remember { SelectPress() }
+    return onFocusChanged { if (!it.isFocused) press.down = null }
+        .onPreviewKeyEvent {
+            val event = it.nativeKeyEvent
+            if (!event.isSelect()) return@onPreviewKeyEvent false
+            when (event.action) {
+                android.view.KeyEvent.ACTION_DOWN -> {
+                    if (event.repeatCount == 0) press.down = event.keyCode
+                    if (event.isLongPress && press.down == event.keyCode) {
+                        press.down = null
+                        onHold?.invoke()
+                    }
+                }
+
+                android.view.KeyEvent.ACTION_UP -> {
+                    val pressed = press.down == event.keyCode
+                    press.down = null
+                    if (pressed && !event.isCanceled) onPress()
+                }
+            }
+            true
+        }
+}
+
+private class SelectPress {
+    var down: Int? = null
 }

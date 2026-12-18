@@ -43,7 +43,13 @@
     <!-- History (SPEC 5.7) -->
     <string name="clear_history">Clear history</string>
     <string name="clear_history_question">Clear history?</string>
-    <string name="clear_history_text">This removes every page you visited from this TV.</string>
+    <string name="clear_history_text">Bookmarks and Continue will stay on Start.</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="history_changed">History changed. Try again.</string>
+    <string name="history_delete_failed">Couldn’t delete history</string>
+    <string name="history_record_failed">Couldn’t save this visit</string>
+    <string name="history_read_failed">Couldn’t load history</string>
     <string name="clear">Clear</string>
     <string name="cancel">Cancel</string>
     <string name="no_history">Pages you visit appear here.</string>
