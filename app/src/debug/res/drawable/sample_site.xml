@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A stand-in site icon for the catalogue: a coloured disc with a globe, as real site icons are coloured. -->
+<!-- Modified from the Google Material Symbols Rounded public icon: scaled the globe and added a coloured disc. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="32dp"
     android:height="32dp"
