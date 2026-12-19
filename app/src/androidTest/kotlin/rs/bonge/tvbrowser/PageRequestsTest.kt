@@ -1,5 +1,6 @@
 package rs.bonge.tvbrowser
 
+import android.content.Intent
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
@@ -13,7 +14,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.core.net.toUri
 import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -268,6 +271,19 @@ class PageRequestsTest {
     fun anUnknownSiteIsReportedAsNotFound() {
         open("http://nosuchsite.invalid/")
         awaitText("Site not found")
+    }
+
+    @Test
+    fun aLinkFromAnotherAppOpensAsThePageAndBackLeavesItForContinue() {
+        val link =
+            Intent(Intent.ACTION_VIEW, "$base/first".toUri())
+                .setClass(InstrumentationRegistry.getInstrumentation().targetContext, MainActivity::class.java)
+        ActivityScenario.launch<MainActivity>(link).onActivity { activity = it }
+        awaitTitle("Page")
+        compose.waitUntil(5_000) { page().isShown && page().isFocused }
+        back()
+        compose.waitUntil(5_000) { page().visibility == View.INVISIBLE }
+        assertEquals("$base/first", compose.runOnUiThread { page().url })
     }
 
     @Test

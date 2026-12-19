@@ -74,8 +74,12 @@ class MainActivity : ComponentActivity() {
             onLongPress = { navigator.toggleControls() },
         )
 
-    // A debug test page to open, from the intent that started or reached the activity.
-    private var debugIntent by mutableStateOf<Intent?>(null)
+    // The intent that started or reached the activity, until its page is opened: a link from another app, or a debug
+    // test page.
+    private var incoming by mutableStateOf<Intent?>(null)
+
+    // Whether the page was opened by another app, which Back from its first page returns to.
+    private var fromOtherApp = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -93,7 +97,7 @@ class MainActivity : ComponentActivity() {
             )
         cursor = Cursor(host, resources.displayMetrics.density)
         val restored = savedInstanceState?.let(host::restoreState) == true
-        if (savedInstanceState == null) debugIntent = intent
+        if (savedInstanceState == null) incoming = intent
         setContent {
             TvBrowserTheme(icons) {
                 LaunchedEffect(Unit) {
@@ -103,7 +107,7 @@ class MainActivity : ComponentActivity() {
                         if (page != null) host.open(page.url, restoringSession = true) else navigator.showStart()
                     }
                 }
-                LaunchedEffect(debugIntent) { debugIntent?.let(::openDebugPage) }
+                LaunchedEffect(incoming) { incoming?.let(::openIncoming) }
                 val notice by start.notice.collectAsStateWithLifecycle()
                 val failures by start.failures.collectAsStateWithLifecycle()
                 LaunchedEffect(notice, failures) {
@@ -201,6 +205,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openPage(url: String) {
+        fromOtherApp = false
         cursor.reset()
         if (navigator.showingPage) {
             host.openFromPage(url)
@@ -228,8 +233,27 @@ class MainActivity : ComponentActivity() {
             }
 
             BrowserHost.Dismissed.Nothing -> {
+                val onPage = navigator.showingPage
                 navigator.back(host::back)
+                if (onPage && !navigator.showingPage && fromOtherApp) {
+                    fromOtherApp = false
+                    moveTaskToBack(true)
+                }
             }
+        }
+    }
+
+    private fun openIncoming(intent: Intent) {
+        incoming = null
+        val link = intent.dataString?.takeIf { intent.action == Intent.ACTION_VIEW }
+        // Any app can send this, so only what the manifest announces is opened.
+        if (link != null && (link.startsWith("https://") || link.startsWith("http://"))) {
+            cursor.reset()
+            host.open(link)
+            navigator.showPage()
+            fromOtherApp = true
+        } else {
+            openDebugPage(intent)
         }
     }
 
@@ -238,16 +262,16 @@ class MainActivity : ComponentActivity() {
         val url = intent.getStringExtra(EXTRA_DEBUG_URL)
         val html = intent.getStringExtra(EXTRA_DEBUG_HTML)
         if (url == null && html == null) return
+        fromOtherApp = false
         keyCounter?.reset()
         cursor.reset()
         if (url != null) host.open(url) else host.openHtml(html!!)
         navigator.showPage()
-        debugIntent = null
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        debugIntent = intent
+        incoming = intent
     }
 
     private fun rememberPage(
