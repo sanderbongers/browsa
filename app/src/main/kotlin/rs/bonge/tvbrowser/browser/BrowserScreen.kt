@@ -79,7 +79,6 @@ fun BrowserScreen(
         }
         if (navigator.showingPage) {
             PageChrome(host, navigator, settings, start, onBack)
-            if (crashed && navigator.typing == null) CrashMessage(onRetry = host::retry)
             if (keyCounter != null) KeyCount(keyCounter, Modifier.align(Alignment.BottomStart))
         }
     }
@@ -146,7 +145,7 @@ private fun PageChrome(
             showHint = hint,
             showControls = navigator.controls && host.crashedUrl == null,
             notice = (bookmarkNotice ?: host.notice)?.let { stringResource(it) } ?: notice,
-            error = host.error.takeIf { !covered },
+            error = (if (host.crashedUrl != null) PageError.PageCrashed else host.error).takeIf { !covered },
             dialog = dialog,
         ),
         onEvent = { event ->
@@ -206,7 +205,7 @@ private fun PageChrome(
                 }
 
                 BrowsingEvent.Retry -> {
-                    host.retryError()
+                    if (host.crashedUrl != null) host.retry() else host.retryError()
                 }
 
                 BrowsingEvent.GoBack -> {
@@ -219,23 +218,4 @@ private fun PageChrome(
             }
         },
     )
-}
-
-/** Stands in for the Page crashed state of task 2.16. */
-@Composable
-private fun CrashMessage(onRetry: () -> Unit) {
-    val retry = remember { FocusRequester() }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Palette.Background),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(stringResource(R.string.page_crashed), style = Type.Title)
-        Button(onClick = onRetry, modifier = Modifier.focusRequester(retry)) {
-            Text(stringResource(R.string.retry))
-        }
-    }
-    LaunchedEffect(Unit) { retry.requestFocus() }
 }

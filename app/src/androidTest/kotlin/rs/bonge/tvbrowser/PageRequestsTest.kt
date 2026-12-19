@@ -114,6 +114,9 @@ class PageRequestsTest {
     @After
     fun closeServer() = server.close()
 
+    // An address nothing listens on: a port that was free a moment ago.
+    private val refused = "http://127.0.0.1:${ServerSocket(0).use { it.localPort }}/"
+
     private fun page(): WebView =
         activity.window.decorView
             .find()!!
@@ -232,6 +235,39 @@ class PageRequestsTest {
         compose.waitUntil(5_000) { page().visibility == View.INVISIBLE }
         assertEquals("$base/first", compose.runOnUiThread { page().url })
         assertEquals(true, compose.runOnUiThread { page().canGoForward() })
+    }
+
+    @Test
+    fun aFailedFirstPageIsNotAPageToContinueWith() {
+        open(refused)
+        awaitText("No connection")
+        back()
+        awaitGone("No connection")
+        compose.waitUntil(5_000) { page().visibility == View.INVISIBLE }
+        compose.waitForIdle()
+        // A page from an earlier test may be there to continue with, under its title.
+        assertEquals(0, compose.onAllNodesWithText("Continue: 127.0.0.1").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun goBackFromAFailedLinkReturnsToThePageBefore() {
+        open("$base/first")
+        awaitTitle("Page")
+        compose.waitForIdle()
+        compose.runOnUiThread { page().loadUrl(refused) }
+        awaitText("No connection")
+        compose.press(Key.DirectionRight)
+        compose.onNodeWithText("Go back").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+        awaitGone("No connection")
+        compose.waitUntil(10_000) { compose.runOnUiThread { page().url } == "$base/first" }
+        assertEquals(View.VISIBLE, page().visibility)
+    }
+
+    @Test
+    fun anUnknownSiteIsReportedAsNotFound() {
+        open("http://nosuchsite.invalid/")
+        awaitText("Site not found")
     }
 
     @Test

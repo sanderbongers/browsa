@@ -3,6 +3,7 @@ package rs.bonge.tvbrowser.browser
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
@@ -23,6 +24,7 @@ import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebBackForwardList
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -155,6 +157,9 @@ class BrowserHost(
 
     // Whether the failed address was the first of its visit, so nothing of it is left to go back to.
     private var errorLeaves = false
+
+    // Whether the WebView put its own error page in the history for the failed address.
+    private var errorCommitted = false
     private var answer: ((ok: Boolean, values: List<String>) -> Unit)? = null
     private var fullScreenCallback: WebChromeClient.CustomViewCallback? = null
 
@@ -277,8 +282,24 @@ class BrowserHost(
 
             error != null -> {
                 val leaves = errorLeaves
+                val committed = errorCommitted
                 clearError()
-                if (leaves) Dismissed.LeavePage else Dismissed.Closed
+                when {
+                    leaves -> {
+                        // What the WebView shows for the failure is not a page to continue with.
+                        if (committed) forgetPage()
+                        Dismissed.LeavePage
+                    }
+
+                    committed -> {
+                        if (canGoBack) webView.goBack()
+                        Dismissed.Closed
+                    }
+
+                    else -> {
+                        Dismissed.Closed
+                    }
+                }
             }
 
             else -> {
@@ -289,8 +310,13 @@ class BrowserHost(
     fun retryError() {
         val url = errorUrl ?: return
         val leaves = errorLeaves
+        val committed = errorCommitted
         clearError()
-        if (loadsInPage(url)) load(url) else follow(url, leaves)
+        when {
+            committed -> webView.reload()
+            loadsInPage(url) -> load(url)
+            else -> follow(url, leaves)
+        }
     }
 
     fun clearNotice() {
@@ -459,7 +485,20 @@ class BrowserHost(
     private fun clearError() {
         error = null
         errorUrl = null
+        errorCommitted = false
     }
+
+    private fun forgetPage() {
+        pageUrl = null
+        pageTitle = ""
+        firstHistoryIndex = null
+        previousStack = null
+        history.discardPage()
+        unclassified.clear()
+        readHistory()
+    }
+
+    private fun online() = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
 
     private fun closePageOverlays() {
         answerDialog(dialog, ok = false)
@@ -640,6 +679,28 @@ class BrowserHost(
             if (view === webView && sslError.url == mainRequest && pageVisible) fail(PageError.NotSecure, sslError.url)
         }
 
+        override fun onReceivedError(
+            view: WebView,
+            request: WebResourceRequest,
+            failure: WebResourceError,
+        ) {
+            if (view !== webView || !request.isForMainFrame || error != null) return
+            val state =
+                when (failure.errorCode) {
+                    ERROR_HOST_LOOKUP -> if (online()) PageError.SiteNotFound else PageError.NoConnection
+
+                    ERROR_CONNECT, ERROR_IO -> PageError.NoConnection
+
+                    ERROR_TIMEOUT -> PageError.TookTooLong
+
+                    ERROR_FAILED_SSL_HANDSHAKE -> PageError.NotSecure
+
+                    // Anything else, such as a load the person stopped, keeps what the WebView shows.
+                    else -> return
+                }
+            fail(state, request.url.toString())
+        }
+
         override fun onReceivedHttpAuthRequest(
             view: WebView,
             handler: HttpAuthHandler,
@@ -666,15 +727,20 @@ class BrowserHost(
             val documentCommit = previous == null || isReload || (startedUrl != null && startedUrl == url)
             if (firstHistoryIndex == null) firstHistoryIndex = index
             previousStack = stack
-            // Not for an address the page before only rewrote.
-            if (documentCommit) clearError()
+            val failed = error != null && url == errorUrl
+            // Not for an address the page before only rewrote, nor for the WebView's own page about the failure.
+            if (failed) {
+                errorCommitted = true
+            } else if (documentCommit) {
+                clearError()
+            }
             if (url == startedUrl) startedUrl = null
             pageUrl = url?.takeIf(::isWebAddress)
             pageTitle = view.title.orEmpty()
             openingUrl = null
             readHistory(index)
             val address = pageUrl
-            if (address == null) {
+            if (address == null || failed) {
                 unclassified.clear()
                 history.discardPage()
                 return
