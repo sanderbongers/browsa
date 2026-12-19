@@ -1,16 +1,15 @@
 # TV browser
 
-A web browser for Android TV. The remote’s directional pad moves a cursor around the page.
-The address bar and browsing controls stay out of view until you hold Select.
+A web browser for Android TV.
 
 ![Start screen with a Continue tile for Moon and bookmarks for Google, YouTube and Wikipedia](docs/screenshots/start.png)
 
 ## Features
 
-- Search the web or enter an address. Matching bookmarks and pages from your history appear as you type.
-- Keep bookmarks on the start screen in the order you want. The Continue tile reopens your last page.
-- Zoom in up to 175% to make a page easier to read from the couch.
-- Revisit pages from your browsing history, grouped by day.
+- Web search and address suggestions from bookmarks and browsing history.
+- A start screen with bookmarks in your preferred order and a shortcut to your last page.
+- Page zoom up to 175%.
+- Browsing history grouped by day.
 
 ![Bookmark button focused above the Moon photograph on Wikipedia](docs/screenshots/browsing.png)
 
