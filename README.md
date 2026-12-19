@@ -32,6 +32,7 @@ Open **TV browser** from the TV launcher.
 ## Development
 
 Run the same checks and release build as CI with `./gradlew check assembleRelease`.
+For screenshot tests, generate local reference images with `./gradlew updateDebugScreenshotTestDefaultTestSuite`.
 
 ## Screenshot credits
 

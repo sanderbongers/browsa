@@ -6,6 +6,9 @@ build/
 # Local configuration file (sdk path, etc)
 local.properties
 
+# Locally generated screenshot-test references
+/app/src/screenshotTestDefaultDebug/reference/
+
 # Log/OS Files
 *.log
 
