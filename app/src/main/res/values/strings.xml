@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">TV browser</string>
+    <string name="app_name">Browsa</string>
     <string name="page_crashed">Page crashed</string>
     <string name="retry">Retry</string>
 

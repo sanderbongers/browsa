@@ -1,4 +1,4 @@
-# TV browser
+# Browsa
 
 A web browser for Android TV.
 
@@ -27,7 +27,7 @@ From the repository root, run
 ./gradlew installDebug
 ```
 
-Open **TV browser** from the TV launcher.
+Open **Browsa** from the TV launcher.
 
 ## Development
 

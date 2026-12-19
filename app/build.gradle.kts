@@ -7,13 +7,13 @@ plugins {
 }
 
 android {
-    namespace = "rs.bonge.tvbrowser"
+    namespace = "rs.bonge.browsa"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
-        applicationId = "rs.bonge.tvbrowser"
+        applicationId = "rs.bonge.browsa"
         minSdk = 31
         targetSdk = 37
         versionCode = 1

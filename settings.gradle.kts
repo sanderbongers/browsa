@@ -26,6 +26,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "tv-browser"
+rootProject.name = "browsa"
 
 include(":app")
