@@ -248,9 +248,29 @@ class PageRequestsTest {
         awaitGone("No connection")
         compose.waitUntil(5_000) { page().visibility == View.INVISIBLE }
         compose.waitForIdle()
-        // A page from an earlier test may be there to continue with, under its title.
-        assertEquals(0, compose.onAllNodesWithText("Continue: 127.0.0.1").fetchSemanticsNodes().size)
+        assertNoFailedPageToContinueWith()
     }
+
+    @Test
+    fun retryingAFirstPageThatFailsAgainStillLeavesWithOneBack() {
+        open(refused)
+        awaitText("No connection")
+        compose.onNodeWithText("Retry").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+        compose.waitUntil(10_000) { compose.runOnUiThread { page().progress } == 100 }
+        awaitText("No connection")
+        back()
+        awaitGone("No connection")
+        compose.waitUntil(5_000) { page().visibility == View.INVISIBLE }
+        compose.waitForIdle()
+        assertNoFailedPageToContinueWith()
+    }
+
+    // A page from an earlier test may be there to continue with, under its own title.
+    private fun assertNoFailedPageToContinueWith() =
+        listOf("Continue: 127.0.0.1", "Continue: Webpage").forEach {
+            assertEquals(0, compose.onAllNodesWithText(it, substring = true).fetchSemanticsNodes().size)
+        }
 
     @Test
     fun goBackFromAFailedLinkReturnsToThePageBefore() {

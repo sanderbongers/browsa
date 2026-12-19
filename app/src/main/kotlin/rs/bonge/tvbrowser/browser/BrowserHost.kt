@@ -160,6 +160,9 @@ class BrowserHost(
 
     // Whether the WebView put its own error page in the history for the failed address.
     private var errorCommitted = false
+
+    // The address of a load that failed, until that load finishes.
+    private var failedUrl: String? = null
     private var answer: ((ok: Boolean, values: List<String>) -> Unit)? = null
     private var fullScreenCallback: WebChromeClient.CustomViewCallback? = null
 
@@ -285,8 +288,8 @@ class BrowserHost(
                 val committed = errorCommitted
                 clearError()
                 when {
-                    leaves -> {
-                        // What the WebView shows for the failure is not a page to continue with.
+                    // What the WebView shows for the failure is not a page to continue with or to go back from.
+                    leaves || (committed && !canGoBack) -> {
                         if (committed) forgetPage()
                         Dismissed.LeavePage
                     }
@@ -326,6 +329,8 @@ class BrowserHost(
     /** Removes the cookies and what sites stored on this TV. */
     suspend fun clearSiteData() {
         suspendCancellableCoroutine { done -> CookieManager.getInstance().removeAllCookies { done.resume(Unit) } }
+        // Written out now, so the cookies do not return when the app is stopped soon after.
+        CookieManager.getInstance().flush()
         WebStorage.getInstance().deleteAllData()
     }
 
@@ -684,7 +689,9 @@ class BrowserHost(
             request: WebResourceRequest,
             failure: WebResourceError,
         ) {
-            if (view !== webView || !request.isForMainFrame || error != null) return
+            if (view !== webView || !request.isForMainFrame) return
+            failedUrl = request.url.toString()
+            if (error != null) return
             val state =
                 when (failure.errorCode) {
                     ERROR_HOST_LOOKUP -> if (online()) PageError.SiteNotFound else PageError.NoConnection
@@ -695,7 +702,7 @@ class BrowserHost(
 
                     ERROR_FAILED_SSL_HANDSHAKE -> PageError.NotSecure
 
-                    // Anything else, such as a load the person stopped, keeps what the WebView shows.
+                    // Anything else keeps what the WebView shows about it.
                     else -> return
                 }
             fail(state, request.url.toString())
@@ -725,11 +732,13 @@ class BrowserHost(
             val index = stack.currentIndex
             val previous = previousStack
             val documentCommit = previous == null || isReload || (startedUrl != null && startedUrl == url)
-            if (firstHistoryIndex == null) firstHistoryIndex = index
+            val shownAsError = error != null && url == errorUrl
+            val failed = shownAsError || (url != null && url == failedUrl)
+            // A first page that failed stays the first: trying it again and failing again still leaves the page.
+            if (firstHistoryIndex == null && !shownAsError) firstHistoryIndex = index
             previousStack = stack
-            val failed = error != null && url == errorUrl
             // Not for an address the page before only rewrote, nor for the WebView's own page about the failure.
-            if (failed) {
+            if (shownAsError) {
                 errorCommitted = true
             } else if (documentCommit) {
                 clearError()
@@ -767,8 +776,10 @@ class BrowserHost(
             if (view !== webView || url == null) return
             if (url == view.url) restoring = false
             pageTitle = view.title.orEmpty()
+            val failed = error != null || url == failedUrl
+            failedUrl = null
             // A load that failed also finishes, and is not a page to continue with.
-            if (isWebAddress(url) && error == null) {
+            if (isWebAddress(url) && !failed) {
                 if (pageVisible && url == pageUrl) history.title(url, pageTitle)
                 pagesLoaded++
                 onPageLoaded(url, pageTitle)

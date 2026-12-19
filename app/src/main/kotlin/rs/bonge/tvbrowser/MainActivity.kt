@@ -23,9 +23,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import rs.bonge.tvbrowser.address.Address
 import rs.bonge.tvbrowser.address.AddressViewModel
 import rs.bonge.tvbrowser.browser.BrowserHost
@@ -217,11 +219,13 @@ class MainActivity : ComponentActivity() {
         navigator.showPage()
     }
 
-    private suspend fun clearData(chosen: Set<BrowsingData>) {
-        if (BrowsingData.History in chosen) history.clearAll()
-        if (BrowsingData.Cookies in chosen) host.clearSiteData()
-        if (BrowsingData.Cache in chosen) host.clearCache()
-    }
+    private suspend fun clearData(chosen: Set<BrowsingData>) =
+        // Finished even when the settings screen goes away meanwhile, so nothing chosen is left behind.
+        withContext(NonCancellable) {
+            if (BrowsingData.History in chosen) history.clearAll()
+            if (BrowsingData.Cookies in chosen) host.clearSiteData()
+            if (BrowsingData.Cache in chosen) host.clearCache()
+        }
 
     private fun goBack() {
         when (host.dismiss()) {
@@ -230,17 +234,21 @@ class MainActivity : ComponentActivity() {
             BrowserHost.Dismissed.LeavePage -> {
                 host.leave()
                 navigator.showStart()
+                returnToOtherApp()
             }
 
             BrowserHost.Dismissed.Nothing -> {
                 val onPage = navigator.showingPage
                 navigator.back(host::back)
-                if (onPage && !navigator.showingPage && fromOtherApp) {
-                    fromOtherApp = false
-                    moveTaskToBack(true)
-                }
+                if (onPage && !navigator.showingPage) returnToOtherApp()
             }
         }
+    }
+
+    private fun returnToOtherApp() {
+        if (!fromOtherApp) return
+        fromOtherApp = false
+        moveTaskToBack(true)
     }
 
     private fun openIncoming(intent: Intent) {
@@ -253,6 +261,8 @@ class MainActivity : ComponentActivity() {
             navigator.showPage()
             fromOtherApp = true
         } else {
+            // Opened again from the launcher, so Back no longer belongs to the app that sent a link.
+            if (intent.action == Intent.ACTION_MAIN) fromOtherApp = false
             openDebugPage(intent)
         }
     }

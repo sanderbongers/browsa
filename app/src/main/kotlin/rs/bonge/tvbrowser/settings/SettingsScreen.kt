@@ -44,6 +44,7 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
 import rs.bonge.tvbrowser.R
 import rs.bonge.tvbrowser.browser.SCRIM_ALPHA
+import rs.bonge.tvbrowser.data.settings.isSearchTemplate
 import rs.bonge.tvbrowser.design.Palette
 import rs.bonge.tvbrowser.design.SafeArea
 import rs.bonge.tvbrowser.design.Size
@@ -311,7 +312,7 @@ private fun CustomEngine(
 ) {
     val template = rememberTextFieldState(state.customTemplate)
     val field = remember { FocusRequester() }
-    val valid = "%s" in template.text
+    val valid = isSearchTemplate(template.text.toString())
     val save = { if (valid) onEvent(SettingsEvent.SaveTemplate(template.text.toString())) }
     Scrim {
         DialogPanel(

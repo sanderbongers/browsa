@@ -42,9 +42,12 @@ data class Settings(
     val lastPage: LastPage? = null,
 )
 
+/** Whether [template] can be searched with: a web address with a place for the search terms. */
+fun isSearchTemplate(template: String) = WebAddress.containsMatchIn(template) && TERMS in template
+
 /** The results page for [terms]. A custom engine without a usable address falls back to the default engine. */
 fun Settings.searchUrl(terms: String): String {
-    val custom = customTemplate.takeIf { WebAddress.containsMatchIn(it) && TERMS in it }
+    val custom = customTemplate.takeIf(::isSearchTemplate)
     val template = searchEngine.searchTemplate ?: custom ?: SearchEngine.DuckDuckGo.searchTemplate!!
     return template.fill(terms)
 }
