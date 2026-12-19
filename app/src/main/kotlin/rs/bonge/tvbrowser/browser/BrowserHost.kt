@@ -122,6 +122,11 @@ class BrowserHost(
     private var previousStack: WebBackForwardList? = null
     private var startedUrl: String? = null
 
+    init {
+        // Timers are paused for every WebView of the process, also by a browser that was closed before this one.
+        webView.resumeTimers()
+    }
+
     private val pageVisible get() = navigator.showingPage && !paused
 
     /** Whether the remote works the page, with nothing over it. */
