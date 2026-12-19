@@ -125,6 +125,15 @@ class HistoryViewModel
                 }
             }
 
+        /** Clears everything, whatever a screen last showed. */
+        suspend fun clearAll() =
+            delete {
+                history.clear()
+                completedClears++
+                discardPage()
+                true
+            }
+
         private suspend fun delete(change: suspend () -> Boolean) {
             // A confirmed change must finish when activity recreation cancels the screen's coroutine.
             viewModelScope

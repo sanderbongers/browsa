@@ -1,6 +1,8 @@
 package rs.bonge.tvbrowser.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,15 +11,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -25,12 +40,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
+import androidx.tv.material3.Text
+import kotlinx.coroutines.launch
 import rs.bonge.tvbrowser.R
 import rs.bonge.tvbrowser.browser.SCRIM_ALPHA
 import rs.bonge.tvbrowser.design.Palette
 import rs.bonge.tvbrowser.design.SafeArea
 import rs.bonge.tvbrowser.design.Size
 import rs.bonge.tvbrowser.design.Space
+import rs.bonge.tvbrowser.design.Type
 import rs.bonge.tvbrowser.design.components.Checkbox
 import rs.bonge.tvbrowser.design.components.DayHeading
 import rs.bonge.tvbrowser.design.components.DialogPanel
@@ -55,6 +73,8 @@ data class SettingsState(
     val suggestions: Boolean = false,
     val blockAds: Boolean = true,
     val hideCookieBanners: Boolean = true,
+    /** Whether the two blocking rows show. */
+    val blockingAvailable: Boolean = true,
     val defaultBrowser: Boolean = false,
     val version: String = "",
     /** The bundled works and their licences, for About (C10). */
@@ -76,6 +96,13 @@ sealed interface SettingsPanel {
     ) : SettingsPanel
 
     data object About : SettingsPanel
+
+    /** The licence text of the bundled work at [index] in [SettingsState.licences], over About. */
+    data class Licence(
+        val index: Int,
+        val name: String,
+        val text: String,
+    ) : SettingsPanel
 }
 
 enum class Toggleable { Suggestions, BlockAds, HideCookieBanners }
@@ -131,11 +158,22 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val rows = remember { SettingsRows() }
+    // The licence last read, where focus returns in About.
+    var readLicence by remember { mutableIntStateOf(-1) }
     Box(modifier.fillMaxSize().background(Palette.Background).padding(SafeArea)) {
-        if (state.panel == SettingsPanel.About) {
-            About(state, onEvent)
-        } else {
-            Box(Modifier.inert(state.panel != null)) { Main(state, onEvent, rows) }
+        when (val panel = state.panel) {
+            SettingsPanel.About -> {
+                About(state, onEvent, readLicence)
+            }
+
+            is SettingsPanel.Licence -> {
+                readLicence = panel.index
+                LicenceText(panel)
+            }
+
+            else -> {
+                Box(Modifier.inert(panel != null)) { Main(state, onEvent, rows) }
+            }
         }
         when (val panel = state.panel) {
             SettingsPanel.Engines -> Engines(state, onEvent)
@@ -146,7 +184,7 @@ fun SettingsScreen(
     }
     ReturnFocus(state.panel) {
         when (it) {
-            SettingsPanel.About -> rows.about
+            SettingsPanel.About, is SettingsPanel.Licence -> rows.about
             is SettingsPanel.ClearData -> rows.clearData
             else -> rows.engine
         }.tryFocus()
@@ -186,9 +224,11 @@ private fun Main(
                 R.string.search_suggestions,
                 state.suggestions,
             ) { onEvent(SettingsEvent.Toggle(Toggleable.Suggestions)) }
-            ToggleRow(R.string.block_ads, state.blockAds) { onEvent(SettingsEvent.Toggle(Toggleable.BlockAds)) }
-            ToggleRow(R.string.hide_cookie_banners, state.hideCookieBanners) {
-                onEvent(SettingsEvent.Toggle(Toggleable.HideCookieBanners))
+            if (state.blockingAvailable) {
+                ToggleRow(R.string.block_ads, state.blockAds) { onEvent(SettingsEvent.Toggle(Toggleable.BlockAds)) }
+                ToggleRow(R.string.hide_cookie_banners, state.hideCookieBanners) {
+                    onEvent(SettingsEvent.Toggle(Toggleable.HideCookieBanners))
+                }
             }
             val role = if (state.defaultBrowser) R.string.default_browser_set else R.string.default_browser_not_set
             TvRow(
@@ -344,8 +384,13 @@ private fun DataRow(
 private fun About(
     state: SettingsState,
     onEvent: (SettingsEvent) -> Unit,
+    readLicence: Int,
 ) {
     val first = remember { FocusRequester() }
+    // The rows before the licences: version, licence and the heading.
+    val before = 3
+    val read = readLicence.takeIf { it in state.licences.indices }
+    val list = rememberLazyListState(read?.let { it + before } ?: 0)
     Box(Modifier.fillMaxSize()) {
         ScreenTitle(stringResource(R.string.about))
         LazyColumn(
@@ -353,12 +398,13 @@ private fun About(
                 top =
                     Space.S48 + Space.S16,
             ),
+            state = list,
         ) {
             item {
                 TvRow(
                     stringResource(R.string.version),
                     {},
-                    Modifier.focusRequester(first),
+                    if (read == null) Modifier.focusRequester(first) else Modifier,
                     trailing = { RowValue(state.version, it) },
                 )
             }
@@ -372,11 +418,50 @@ private fun About(
             item { DayHeading(stringResource(R.string.open_source_licences)) }
             items(state.licences.size) { index ->
                 val (name, licence) = state.licences[index]
-                TvRow(name, { onEvent(SettingsEvent.Licence(index)) }, trailing = { RowValue(licence, it) })
+                TvRow(
+                    name,
+                    { onEvent(SettingsEvent.Licence(index)) },
+                    if (index == read) Modifier.focusRequester(first) else Modifier,
+                    trailing = { RowValue(licence, it) },
+                )
             }
         }
     }
     LaunchedEffect(Unit) { first.focusWhenShown() }
+}
+
+/** A licence text to read, which Up and Down scroll. */
+@Composable
+private fun LicenceText(panel: SettingsPanel.Licence) {
+    val text = remember { FocusRequester() }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val step = with(LocalDensity.current) { Size.LicenceScrollStep.toPx() }
+    Box(Modifier.fillMaxSize()) {
+        ScreenTitle(panel.name)
+        Text(
+            panel.text,
+            Modifier
+                .width(Size.SettingsColumnWidth)
+                .align(Alignment.TopCenter)
+                .padding(top = Space.S48 + Space.S16)
+                .focusRequester(text)
+                .onPreviewKeyEvent { event ->
+                    val by =
+                        when (event.key) {
+                            Key.DirectionDown -> step
+                            Key.DirectionUp -> -step
+                            else -> return@onPreviewKeyEvent false
+                        }
+                    if (event.type == KeyEventType.KeyDown) scope.launch { scroll.animateScrollBy(by) }
+                    true
+                }.focusable()
+                .verticalScroll(scroll),
+            style = Type.Body,
+            color = Palette.TextSecondary,
+        )
+    }
+    LaunchedEffect(Unit) { text.focusWhenShown() }
 }
 
 @Composable

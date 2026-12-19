@@ -12,6 +12,7 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.HttpAuthHandler
 import android.webkit.JsPromptResult
@@ -23,6 +24,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebBackForwardList
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.getValue
@@ -34,12 +36,14 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import rs.bonge.tvbrowser.R
 import rs.bonge.tvbrowser.data.IconStore
 import rs.bonge.tvbrowser.history.HistoryViewModel
 import rs.bonge.tvbrowser.navigation.Navigator
 import rs.bonge.tvbrowser.navigation.Screen
 import rs.bonge.tvbrowser.sites.domainOf
+import kotlin.coroutines.resume
 
 internal const val TAG = "TvBrowser"
 
@@ -292,6 +296,14 @@ class BrowserHost(
     fun clearNotice() {
         notice = null
     }
+
+    /** Removes the cookies and what sites stored on this TV. */
+    suspend fun clearSiteData() {
+        suspendCancellableCoroutine { done -> CookieManager.getInstance().removeAllCookies { done.resume(Unit) } }
+        WebStorage.getInstance().deleteAllData()
+    }
+
+    fun clearCache() = webView.clearCache(true)
 
     /**
      * Shows [html] under [DRAWN_PAGE_ORIGIN], so it has a web origin and the page script runs in it, but is never taken

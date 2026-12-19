@@ -44,8 +44,9 @@ import rs.bonge.tvbrowser.history.History
 import rs.bonge.tvbrowser.history.HistoryViewModel
 import rs.bonge.tvbrowser.navigation.Navigator
 import rs.bonge.tvbrowser.navigation.Screen
-import rs.bonge.tvbrowser.settings.SettingsScreen
-import rs.bonge.tvbrowser.settings.SettingsState
+import rs.bonge.tvbrowser.settings.BrowsingData
+import rs.bonge.tvbrowser.settings.Settings
+import rs.bonge.tvbrowser.settings.SettingsViewModel
 import rs.bonge.tvbrowser.sites.siteOf
 import rs.bonge.tvbrowser.start.Start
 import rs.bonge.tvbrowser.start.StartEvent
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
     private val start: StartViewModel by viewModels()
     private val address: AddressViewModel by viewModels()
     private val history: HistoryViewModel by viewModels()
+    private val settingsModel: SettingsViewModel by viewModels()
 
     private lateinit var navigator: Navigator
     private lateinit var host: BrowserHost
@@ -193,7 +195,7 @@ class MainActivity : ComponentActivity() {
             }
 
             Screen.Settings -> {
-                SettingsScreen(SettingsState(version = BuildConfig.VERSION_NAME), onEvent = {})
+                Settings(settingsModel, navigator.inFront(Screen.Settings), ::clearData)
             }
         }
     }
@@ -208,6 +210,12 @@ class MainActivity : ComponentActivity() {
             return
         }
         navigator.showPage()
+    }
+
+    private suspend fun clearData(chosen: Set<BrowsingData>) {
+        if (BrowsingData.History in chosen) history.clearAll()
+        if (BrowsingData.Cookies in chosen) host.clearSiteData()
+        if (BrowsingData.Cache in chosen) host.clearCache()
     }
 
     private fun goBack() {
