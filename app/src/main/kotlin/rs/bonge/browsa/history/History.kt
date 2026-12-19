@@ -42,6 +42,7 @@ private fun localDay(): Pair<ZoneId, LocalDate> {
 fun History(
     model: HistoryViewModel,
     active: Boolean,
+    forgetIcons: suspend () -> Unit,
     openPage: (String) -> Unit,
 ) {
     var refresh by remember { mutableIntStateOf(0) }
@@ -137,7 +138,7 @@ fun History(
                 }
 
                 event is HistoryEvent.Clear && question.removing == null -> {
-                    if (event.confirmed) submit { model.clear(question.entries) } else prompt = null
+                    if (event.confirmed) submit { model.clear(question.entries, forgetIcons) } else prompt = null
                 }
             }
         },

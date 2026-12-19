@@ -37,6 +37,7 @@ import rs.bonge.browsa.browser.KeyCounter
 import rs.bonge.browsa.browser.SelectKey
 import rs.bonge.browsa.browser.isSelect
 import rs.bonge.browsa.data.IconStore
+import rs.bonge.browsa.data.bookmarks.BookmarkDao
 import rs.bonge.browsa.data.settings.LastPage
 import rs.bonge.browsa.data.settings.SettingsStore
 import rs.bonge.browsa.design.BrowsaTheme
@@ -49,6 +50,7 @@ import rs.bonge.browsa.navigation.Screen
 import rs.bonge.browsa.settings.BrowsingData
 import rs.bonge.browsa.settings.Settings
 import rs.bonge.browsa.settings.SettingsViewModel
+import rs.bonge.browsa.sites.domainOf
 import rs.bonge.browsa.sites.siteOf
 import rs.bonge.browsa.start.Start
 import rs.bonge.browsa.start.StartEvent
@@ -60,6 +62,8 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var settings: SettingsStore
 
     @Inject lateinit var icons: IconStore
+
+    @Inject lateinit var bookmarks: BookmarkDao
 
     private val start: StartViewModel by viewModels()
     private val address: AddressViewModel by viewModels()
@@ -195,7 +199,7 @@ class MainActivity : ComponentActivity() {
             }
 
             Screen.History -> {
-                History(history, navigator.inFront(Screen.History)) { url ->
+                History(history, navigator.inFront(Screen.History), ::forgetIconsButOpenPage) { url ->
                     if (navigator.inFront(Screen.History)) openPage(url)
                 }
             }
@@ -223,15 +227,34 @@ class MainActivity : ComponentActivity() {
         // Finished even when the settings screen goes away meanwhile, so nothing chosen is left behind.
         withContext(NonCancellable) {
             if (BrowsingData.History in chosen) {
-                history.clearAll()
                 // The page to continue with is part of where the person has been.
                 host.closePage()
                 navigator.dropPage()
+                history.clearAll { forgetIcons() }
                 settings.clearLastPage()
             }
             if (BrowsingData.Cookies in chosen) host.clearSiteData()
             if (BrowsingData.Cache in chosen) host.clearCache()
         }
+
+    private suspend fun forgetIconsButOpenPage() =
+        forgetIcons(
+            listOfNotNull(
+                host.pageUrl,
+                host.openingUrl,
+                host.crashedUrl,
+                settings.settings
+                    .first()
+                    .lastPage
+                    ?.url,
+            ),
+        )
+
+    /** Deletes the icons that show where the person has been: all but those of bookmarks and of [shown] pages. */
+    private suspend fun forgetIcons(shown: List<String> = emptyList()) {
+        val kept = bookmarks.ordered().map { it.url } + shown
+        icons.keepOnly(kept.map(::domainOf).toSet())
+    }
 
     private fun goBack() {
         when (host.dismiss()) {

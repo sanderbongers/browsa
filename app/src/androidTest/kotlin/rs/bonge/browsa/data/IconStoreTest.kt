@@ -169,4 +169,39 @@ class IconStoreTest {
             assertFalse(icon.small)
             assertEquals(Color.GREEN, icon.bitmap.getPixel(96, 96))
         }
+
+    @Test
+    fun keepOnlyDeletesEveryOtherIconFromMemoryAndDisk() =
+        runBlocking {
+            for (name in listOf("kept.test", "gone.test")) store.Visit(name).favicon(bitmap(96, Color.BLUE))
+            store.Visit("small.test").favicon(bitmap(32, Color.RED))
+            store.keepOnly(setOf("kept.test"))
+            for (icons in listOf(store, IconStore(directory))) {
+                assertNotNull(icons.observe("kept.test").first())
+                assertNull(icons.observe("gone.test").first())
+                assertNull(icons.observe("small.test").first())
+            }
+            assertEquals(1, directory.listFiles()!!.size)
+        }
+
+    @Test
+    fun anIconClearedDuringItsDownloadIsNotSavedButTheNextVisitIs() {
+        var clear = true
+        serve(png(192, Color.BLUE), beforeReply = { if (clear) store.keepOnly(emptySet()) }) { url, _ ->
+            val visit = store.Visit(domain)
+            visit.touch(url)
+            assertNull(store.observe(domain).first())
+            assertTrue(directory.listFiles()!!.isEmpty())
+            clear = false
+            visit.touch(url)
+            assertNotNull(store.observe(domain).first())
+        }
+    }
+
+    @Test
+    fun aKeptSiteStillSavesItsIconAfterAClearDuringTheDownload() =
+        serve(png(192, Color.BLUE), beforeReply = { store.keepOnly(setOf(domain)) }) { url, _ ->
+            store.Visit(domain).touch(url)
+            assertNotNull(store.observe(domain).first())
+        }
 }

@@ -151,6 +151,9 @@ class BrowserHost(
     private var firstHistoryIndex: Int? = null
     private var paused = false
     private var iconVisit: IconStore.Visit? = null
+
+    // Its icons can still arrive after the page was closed.
+    private var pageClosed = false
     private var restoring = false
     private var previousStack: WebBackForwardList? = null
     private var startedUrl: String? = null
@@ -453,6 +456,7 @@ class BrowserHost(
     private fun load(url: String) {
         mainRequest = url
         askedFor = true
+        pageClosed = false
         webView.loadUrl(url)
     }
 
@@ -499,6 +503,8 @@ class BrowserHost(
         leave()
         clearError()
         forgetPage()
+        iconVisit = null
+        pageClosed = true
         webView.loadUrl(BLANK)
     }
 
@@ -844,7 +850,7 @@ class BrowserHost(
 
     private inner class ChromeClient : WebChromeClient() {
         private fun visit(view: WebView): IconStore.Visit? {
-            if (view !== webView) return null
+            if (view !== webView || pageClosed) return null
             // The touch icon can arrive before doUpdateVisitedHistory sets pageUrl.
             val domain = view.url?.takeIf(::isWebAddress)?.let(::domainOf) ?: return null
             return iconVisit?.takeIf { it.domain == domain } ?: icons.Visit(domain).also { iconVisit = it }

@@ -455,7 +455,7 @@ class HistoryAcceptanceTest {
     }
 
     @Test
-    fun clearRemovesHistoryAndItsSuggestionsButKeepsBookmarksContinueAndThePageStack() {
+    fun clearRemovesHistoryItsSuggestionsAndIconsButKeepsBookmarksContinueAndThePageStack() {
         serve()
         runBlocking { bookmarks.bookmarks().add(pinned, "Page pinned", 1) }
         val marks = runBlocking { bookmarks.bookmarks().ordered() }
@@ -478,6 +478,13 @@ class HistoryAcceptanceTest {
         await("Page /first")
         await("Page /second")
         assertEquals(2, saved().size)
+        val icon = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+        icon.eraseColor(Color.MAGENTA)
+        val sites = listOf("pinned.invalid", "127.0.0.1", "picture.invalid")
+
+        fun withIcon() = runBlocking { sites.filter { activity.icons.observe(it).first() != null } }
+        runBlocking { sites.forEach { activity.icons.Visit(it).favicon(icon) } }
+        assertEquals(sites, withIcon())
         back()
         waitForPage("/second")
         holdSelect()
@@ -494,6 +501,7 @@ class HistoryAcceptanceTest {
         confirmClear()
         await("Pages you visit appear here.")
         assertTrue(saved().isEmpty())
+        compose.waitUntil(5_000) { withIcon() == sites.take(2) }
         assertEquals(marks, runBlocking { bookmarks.bookmarks().ordered() })
         assertEquals(
             current,
@@ -519,6 +527,8 @@ class HistoryAcceptanceTest {
         back()
         await("Continue: Page /first")
         await("Page pinned")
+        // Other tests expect no icon for their own pages yet.
+        runBlocking { activity.icons.keepOnly(emptySet()) }
     }
 
     @Test

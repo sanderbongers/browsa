@@ -115,36 +115,49 @@ class HistoryViewModel
                 history.removeVisit(entry.id, entry.url, entry.title, entry.visitedAt, entry.visitCount) == 1
             }
 
-        suspend fun clear(entries: List<HistoryEntry>) =
-            delete {
-                history.clearIfUnchanged(entries).also { cleared ->
-                    if (cleared) {
-                        completedClears++
-                        discardPage()
-                    }
+        /** Clears [entries] unless they changed, then runs [forgetIcons]. */
+        suspend fun clear(
+            entries: List<HistoryEntry>,
+            forgetIcons: suspend () -> Unit,
+        ) = delete(forgetIcons) {
+            history.clearIfUnchanged(entries).also { cleared ->
+                if (cleared) {
+                    completedClears++
+                    discardPage()
                 }
             }
+        }
 
-        /** Clears everything, whatever a screen last showed. */
-        suspend fun clearAll() =
-            delete {
+        /** Clears everything, whatever a screen last showed, then runs [forgetIcons]. */
+        suspend fun clearAll(forgetIcons: suspend () -> Unit) =
+            delete(forgetIcons) {
                 history.clear()
                 completedClears++
                 discardPage()
                 true
             }
 
-        private suspend fun delete(change: suspend () -> Boolean) {
+        private suspend fun delete(
+            forgetIcons: suspend () -> Unit = {},
+            change: suspend () -> Boolean,
+        ) {
             // A confirmed change must finish when activity recreation cancels the screen's coroutine.
             viewModelScope
                 .async {
+                    var failure = R.string.history_delete_failed
                     error.value =
                         try {
-                            if (writes.withLock { change() }) null else R.string.history_changed
+                            if (writes.withLock { change() }) {
+                                failure = R.string.icons_delete_failed
+                                forgetIcons()
+                                null
+                            } else {
+                                R.string.history_changed
+                            }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
-                            R.string.history_delete_failed
+                            failure
                         }
                 }.await()
         }

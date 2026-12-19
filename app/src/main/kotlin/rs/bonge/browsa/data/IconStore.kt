@@ -65,6 +65,8 @@ class IconStore(
                 pending.add(this@Visit)
                 try {
                     val bitmap = withContext(downloads) { download(url) } ?: return@withContext
+                    // Cleared during the download.
+                    if (this@Visit !in pending) return@withContext
                     save(bitmap, touch = true)
                 } finally {
                     pending.remove(this@Visit)
@@ -108,6 +110,17 @@ class IconStore(
         }
     }
 
+    /** Deletes the icons of all sites but [domains], including those still being downloaded. */
+    suspend fun keepOnly(domains: Set<String>) =
+        withContext(disk) {
+            pending.removeAll { it.domain !in domains }
+            for (domain in memory.snapshot().keys) if (domain !in domains) memory.remove(domain)
+            val kept = domains.map(::key).toSet()
+            val files = directory.listFiles().orEmpty().filter { it.name.substringBefore('.') !in kept }
+            // Tries them all before reporting one that stayed.
+            if (files.count { !it.delete() } > 0) throw IOException("Could not delete every icon")
+        }
+
     private fun read(domain: String): SiteIcon? {
         memory.get(domain)?.let { return it }
         val file = existing(domain) ?: return null
@@ -129,9 +142,12 @@ class IconStore(
         domain: String,
         small: Boolean,
     ): File {
-        val key = MessageDigest.getInstance("SHA-256").digest(domain.encodeToByteArray()).toHexString()
+        val key = key(domain)
         return File(directory, if (small) "$key.small.png" else "$key.png")
     }
+
+    private fun key(domain: String) =
+        MessageDigest.getInstance("SHA-256").digest(domain.encodeToByteArray()).toHexString()
 
     private fun write(
         target: File,

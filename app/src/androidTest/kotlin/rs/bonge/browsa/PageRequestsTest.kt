@@ -1,6 +1,8 @@
 package rs.bonge.browsa
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
@@ -19,6 +21,8 @@ import androidx.compose.ui.test.requestFocus
 import androidx.core.net.toUri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -309,7 +313,7 @@ class PageRequestsTest {
     }
 
     @Test
-    fun clearingBrowsingDataAlsoRemovesThePageToContinueWith() {
+    fun clearingBrowsingDataAlsoRemovesThePageToContinueWithAndIconsWithoutABookmark() {
         open("$base/first")
         awaitTitle("Page")
         compose.waitUntil(5_000) { page().isShown && page().isFocused }
@@ -318,6 +322,15 @@ class PageRequestsTest {
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("Continue", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
+        val icon = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+        icon.eraseColor(Color.MAGENTA)
+
+        val sites = listOf("pinned.invalid", "127.0.0.1")
+
+        fun withIcon() = runBlocking { sites.filter { activity.icons.observe(it).first() != null } }
+        runBlocking { sites.forEach { activity.icons.Visit(it).favicon(icon) } }
+        assertEquals(sites, withIcon())
+        val bookmark = runBlocking { activity.bookmarks.add("https://pinned.invalid/", "Pinned", 1) }
 
         compose.onNodeWithContentDescription("Settings").requestFocus()
         compose.press(Key.DirectionCenter)
@@ -331,6 +344,11 @@ class PageRequestsTest {
 
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("Continue", substring = true).fetchSemanticsNodes().isEmpty()
+        }
+        try {
+            compose.waitUntil(5_000) { withIcon() == listOf("pinned.invalid") }
+        } finally {
+            runBlocking { activity.bookmarks.remove(bookmark) }
         }
         compose.onNodeWithContentDescription("Settings").assertExists()
     }

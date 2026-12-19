@@ -47,9 +47,9 @@ class HistoryViewModelTest {
             model.remove(before.last())
             assertEquals(R.string.history_changed, model.error.value)
             assertEquals(updated, dao.ordered())
-            model.clear(before)
+            model.clear(before) {}
             assertEquals(updated, dao.ordered())
-            model.clear(updated)
+            model.clear(updated) {}
             assertNull(model.error.value)
             assertTrue(dao.ordered().isEmpty())
         }
@@ -69,12 +69,32 @@ class HistoryViewModelTest {
             dao.recordVisit(site, "Radio", 1)
             val before = model.rows.first().entries
             assertEquals(site, before.single().url)
-            model.clear(before)
+            model.clear(before) {}
             assertEquals(R.string.history_delete_failed, model.error.value)
             assertEquals(before, model.rows.first().entries)
             refuse = false
-            model.clear(before)
+            model.clear(before) {}
             assertNull(model.error.value)
+            assertTrue(dao.ordered().isEmpty())
+        }
+
+    @Test
+    fun iconsAreForgottenOnlyAfterHistoryIsClearedAndAFailureIsReported() =
+        runTest {
+            val model = models.track(HistoryViewModel(dao, SavedStateHandle()))
+            dao.recordVisit(site, "Radio", 1)
+            val before = dao.ordered()
+            dao.recordVisit(site, "Radio", 2)
+            var rowsLeft: Int? = null
+            model.clear(before) { rowsLeft = dao.ordered().size }
+            assertNull(rowsLeft)
+            model.clear(dao.ordered()) { rowsLeft = dao.ordered().size }
+            assertEquals(0, rowsLeft)
+            assertNull(model.error.value)
+
+            dao.recordVisit(site, "Radio", 3)
+            model.clearAll { error("Bookmarks unreadable") }
+            assertEquals(R.string.icons_delete_failed, model.error.value)
             assertTrue(dao.ordered().isEmpty())
         }
 
@@ -86,7 +106,7 @@ class HistoryViewModelTest {
             model.title(site, "Radio")
             val rows = dao.observe().first { it.singleOrNull()?.title == "Radio" }
             assertEquals(1, rows.single().visitCount)
-            model.clear(rows)
+            model.clear(rows) {}
             model.title(site, "Late")
             model.visit("https://other.invalid/", "Other")
             val current = dao.observe().first { it.any { row -> row.title == "Other" } }
@@ -113,7 +133,7 @@ class HistoryViewModelTest {
             dao.recordVisit("https://earlier.invalid/", "Earlier", 1)
             val before = dao.ordered()
             model.newVisit(pending)
-            val caller = launch { model.clear(before) }
+            val caller = launch { model.clear(before) {} }
             try {
                 assertTrue(deleted.await())
                 assertTrue(dao.ordered().isEmpty())

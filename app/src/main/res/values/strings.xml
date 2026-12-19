@@ -49,6 +49,7 @@
     <string name="yesterday">Yesterday</string>
     <string name="history_changed">History changed. Try again.</string>
     <string name="history_delete_failed">Couldn’t delete history</string>
+    <string name="icons_delete_failed">Couldn’t delete site icons</string>
     <string name="history_record_failed">Couldn’t save this visit</string>
     <string name="history_read_failed">Couldn’t load history</string>
     <string name="clear">Clear</string>
