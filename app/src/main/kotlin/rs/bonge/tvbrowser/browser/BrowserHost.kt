@@ -4,13 +4,22 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.net.http.SslError
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.KeyEvent
+import android.view.View
 import android.view.ViewGroup
+import android.webkit.GeolocationPermissions
+import android.webkit.HttpAuthHandler
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.ValueCallback
 import android.webkit.WebBackForwardList
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -25,6 +34,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import rs.bonge.tvbrowser.R
 import rs.bonge.tvbrowser.data.IconStore
 import rs.bonge.tvbrowser.history.HistoryViewModel
 import rs.bonge.tvbrowser.navigation.Navigator
@@ -107,6 +117,22 @@ class BrowserHost(
     var canGoForward by mutableStateOf(false)
         private set
 
+    /** What went wrong with the page, drawn over it until Retry or Go back. */
+    var error by mutableStateOf<PageError?>(null)
+        private set
+
+    /** A dialog the page asked for, until [answerDialog]. */
+    var dialog by mutableStateOf<PageDialog?>(null)
+        private set
+
+    /** A message to show briefly, as a string resource. */
+    var notice by mutableStateOf<Int?>(null)
+        private set
+
+    /** The view a page shows full screen, such as a video. */
+    var fullScreen by mutableStateOf<View?>(null)
+        private set
+
     /** Counts the pages that finished loading, for the address hint (SPEC 5.2). */
     var pagesLoaded by mutableIntStateOf(0)
         private set
@@ -121,6 +147,18 @@ class BrowserHost(
     private var restoring = false
     private var previousStack: WebBackForwardList? = null
     private var startedUrl: String? = null
+    private var errorUrl: String? = null
+
+    // Whether the failed address was the first of its visit, so nothing of it is left to go back to.
+    private var errorLeaves = false
+    private var answer: ((ok: Boolean, values: List<String>) -> Unit)? = null
+    private var fullScreenCallback: WebChromeClient.CustomViewCallback? = null
+
+    // The address the main frame is loading, to tell its certificate errors from those of what it embeds.
+    private var mainRequest: String? = null
+
+    // Whether the person started the navigation under way, which its redirects inherit.
+    private var askedFor = false
 
     init {
         // Timers are paused for every WebView of the process, also by a browser that was closed before this one.
@@ -129,8 +167,14 @@ class BrowserHost(
 
     private val pageVisible get() = navigator.showingPage && !paused
 
+    // On screen with nothing of the app over it, so what the page asks for is seen.
+    private val pageInFront get() = pageVisible && navigator.typing == null
+
     /** Whether the remote works the page, with nothing over it. */
-    val acceptsPageKeys get() = navigator.inFront(Screen.Browsing) && crashedUrl == null
+    val acceptsPageKeys
+        get() =
+            navigator.inFront(Screen.Browsing) && crashedUrl == null && error == null && dialog == null &&
+                fullScreen == null
 
     /** The text size of the pages in percent (SPEC 5.3). */
     var zoom: Int
@@ -139,21 +183,114 @@ class BrowserHost(
             webView.settings.textZoom = percent
         }
 
-    /** Opens [url] from the start screen, where Back returns to from it. */
+    /**
+     * Opens [url] from the start screen, where Back returns to from it. False when another app took the address, so
+     * there is no page to show.
+     */
     fun open(
         url: String,
         restoringSession: Boolean = false,
-    ) {
-        startPage(if (restoringSession) url else null)
+    ): Boolean {
+        // Decided first, so an address another app takes leaves the page kept for Continue as it was.
+        val target =
+            if (loadsInPage(url)) {
+                url
+            } else {
+                when (val result = openInOtherApp(context, url)) {
+                    LinkResult.Opened -> {
+                        return false
+                    }
+
+                    is LinkResult.Fallback -> {
+                        result.url
+                    }
+
+                    LinkResult.Unhandled -> {
+                        fail(PageError.CantOpenLink, url, leaves = true)
+                        return true
+                    }
+                }
+            }
+        startPage(if (restoringSession) target else null)
         restoring = restoringSession
-        openingUrl = url
-        webView.loadUrl(url)
+        openingUrl = target
+        load(target)
+        return true
     }
 
     /** Opens [url] from the page, where Back returns to from it. */
     fun openFromPage(url: String) {
         restoring = false
-        if (crashedUrl == null) webView.loadUrl(url) else open(url)
+        when {
+            crashedUrl != null -> open(url)
+            loadsInPage(url) -> load(url)
+            else -> follow(url)
+        }
+    }
+
+    // The site a dialog is from. A frame without a web address of its own speaks for the page it is in.
+    private fun siteAsking(url: String) = domainOf(url.takeIf(::isWebAddress) ?: pageUrl.orEmpty())
+
+    /** Answers [asked] if it is still the dialog shown: OK with the [values] of its fields, or cancelled. */
+    fun answerDialog(
+        asked: PageDialog?,
+        ok: Boolean,
+        values: List<String> = emptyList(),
+    ) {
+        if (asked == null || asked !== dialog) return
+        val pending = answer
+        dialog = null
+        answer = null
+        pending?.invoke(ok, values)
+    }
+
+    fun leaveFullScreen() {
+        val callback = fullScreenCallback
+        fullScreen = null
+        fullScreenCallback = null
+        callback?.onCustomViewHidden()
+    }
+
+    /** What Back did to what the page had opened over itself. */
+    enum class Dismissed { Nothing, Closed, LeavePage }
+
+    /** Back first closes what the page opened over itself, when the page is in front. */
+    fun dismiss(): Dismissed =
+        when {
+            !navigator.showingPage || navigator.typing != null -> {
+                Dismissed.Nothing
+            }
+
+            dialog != null -> {
+                answerDialog(dialog, ok = false)
+                Dismissed.Closed
+            }
+
+            fullScreen != null -> {
+                leaveFullScreen()
+                Dismissed.Closed
+            }
+
+            error != null -> {
+                val leaves = errorLeaves
+                clearError()
+                if (leaves) Dismissed.LeavePage else Dismissed.Closed
+            }
+
+            else -> {
+                Dismissed.Nothing
+            }
+        }
+
+    fun retryError() {
+        val url = errorUrl ?: return
+        val leaves = errorLeaves
+        clearError()
+        if (loadsInPage(url)) load(url) else follow(url, leaves)
+    }
+
+    fun clearNotice() {
+        notice = null
     }
 
     /**
@@ -197,6 +334,7 @@ class BrowserHost(
     /** For when the start screen takes over: the page stays loaded, but one that has not shown yet is given up. */
     fun leave() {
         if (firstHistoryIndex == null) webView.stopLoading()
+        closePageOverlays()
         openingUrl = null
         crashedUrl = null
     }
@@ -268,7 +406,70 @@ class BrowserHost(
         discard(webView)
     }
 
+    private fun load(url: String) {
+        mainRequest = url
+        askedFor = true
+        webView.loadUrl(url)
+    }
+
+    /** Hands [url] from the page to another app, or shows what the browser has for it instead. */
+    private fun follow(
+        url: String,
+        leaves: Boolean = firstHistoryIndex == null,
+    ) {
+        when (val result = openInOtherApp(context, url)) {
+            LinkResult.Opened -> {}
+
+            is LinkResult.Fallback -> {
+                load(result.url)
+            }
+
+            LinkResult.Unhandled -> {
+                fail(PageError.CantOpenLink, url, leaves)
+            }
+        }
+    }
+
+    /** Shows [failure] for [url]. With [leaves], nothing of this visit is left to go back to. */
+    private fun fail(
+        failure: PageError,
+        url: String,
+        leaves: Boolean = firstHistoryIndex == null,
+    ) {
+        closePageOverlays()
+        navigator.closeControls()
+        error = failure
+        errorUrl = url
+        errorLeaves = leaves
+        openingUrl = null
+    }
+
+    private fun clearError() {
+        error = null
+        errorUrl = null
+    }
+
+    private fun closePageOverlays() {
+        answerDialog(dialog, ok = false)
+        leaveFullScreen()
+        clearError()
+    }
+
+    /** Shows [request] if the page is in front with no dialog open, and returns whether it did. */
+    private fun ask(
+        request: PageDialog,
+        onAnswer: (ok: Boolean, values: List<String>) -> Unit,
+    ): Boolean {
+        if (dialog != null || !pageInFront) return false
+        // The remote works nothing but the video there.
+        leaveFullScreen()
+        dialog = request
+        answer = onAnswer
+        return true
+    }
+
     private fun startPage(restoredUrl: String? = null) {
+        closePageOverlays()
         restoring = false
         history.restorePage(restoredUrl)
         unclassified.clear()
@@ -294,6 +495,9 @@ class BrowserHost(
                 ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            setDownloadListener { _, _, _, _, _ -> if (pageInFront) notice = R.string.downloads_unsupported }
             // By default a page shown again scrolls to its first link, which gets the focus.
             settings.setNeedInitialFocus(false)
             webViewClient = Client()
@@ -400,10 +604,42 @@ class BrowserHost(
             view: WebView,
             request: WebResourceRequest,
         ): Boolean {
-            if (view === webView && request.isForMainFrame && request.hasGesture() && !request.isRedirect) {
-                restoring = false
+            val current = view === webView && request.isForMainFrame
+            if (current && request.hasGesture() && !request.isRedirect) restoring = false
+            val url = request.url.toString()
+            if (current && !request.isRedirect) askedFor = request.hasGesture()
+            if (loadsInPage(url)) {
+                if (current) mainRequest = url
+                return false
             }
-            return false
+            // Never by itself or unseen: a page could otherwise start other apps without being asked.
+            if (current && askedFor && pageInFront) follow(url)
+            return true
+        }
+
+        // Never offers to proceed: only the page's own address counts, what it embeds is just left out.
+        @SuppressLint("WebViewClientOnReceivedSslError")
+        override fun onReceivedSslError(
+            view: WebView,
+            handler: SslErrorHandler,
+            sslError: SslError,
+        ) {
+            handler.cancel()
+            if (view === webView && sslError.url == mainRequest && pageVisible) fail(PageError.NotSecure, sslError.url)
+        }
+
+        override fun onReceivedHttpAuthRequest(
+            view: WebView,
+            handler: HttpAuthHandler,
+            host: String,
+            realm: String?,
+        ) {
+            val asked =
+                view === webView &&
+                    ask(PageDialog.SignIn(host)) { ok, values ->
+                        if (ok && values.size == 2) handler.proceed(values[0], values[1]) else handler.cancel()
+                    }
+            if (!asked) handler.cancel()
         }
 
         override fun doUpdateVisitedHistory(
@@ -418,6 +654,8 @@ class BrowserHost(
             val documentCommit = previous == null || isReload || (startedUrl != null && startedUrl == url)
             if (firstHistoryIndex == null) firstHistoryIndex = index
             previousStack = stack
+            // Not for an address the page before only rewrote.
+            if (documentCommit) clearError()
             if (url == startedUrl) startedUrl = null
             pageUrl = url?.takeIf(::isWebAddress)
             pageTitle = view.title.orEmpty()
@@ -451,7 +689,8 @@ class BrowserHost(
             if (view !== webView || url == null) return
             if (url == view.url) restoring = false
             pageTitle = view.title.orEmpty()
-            if (isWebAddress(url)) {
+            // A load that failed also finishes, and is not a page to continue with.
+            if (isWebAddress(url) && error == null) {
                 if (pageVisible && url == pageUrl) history.title(url, pageTitle)
                 pagesLoaded++
                 onPageLoaded(url, pageTitle)
@@ -465,6 +704,7 @@ class BrowserHost(
         ) {
             if (view === webView) {
                 startedUrl = url
+                mainRequest = url
                 iconVisit = null
             }
             if (!documentStartScript) view.evaluateJavascript(script, null)
@@ -480,6 +720,12 @@ class BrowserHost(
             val url = view.url
             discard(view)
             if (current) {
+                // Its answers would go to a renderer that is gone.
+                dialog = null
+                answer = null
+                fullScreen = null
+                fullScreenCallback = null
+                clearError()
                 crashedUrl = url ?: "about:blank"
                 progress = 100
                 // The new WebView is blank, so Continue must load the page again instead of showing it.
@@ -537,6 +783,97 @@ class BrowserHost(
             if (view !== webView) return
             pageTitle = title.orEmpty()
             pageUrl?.takeIf { pageVisible && it == view.url }?.let { history.title(it, pageTitle) }
+        }
+
+        override fun onJsAlert(
+            view: WebView,
+            url: String,
+            message: String,
+            result: JsResult,
+        ): Boolean = askScript(view, PageDialog.Alert(siteAsking(url), message), result)
+
+        override fun onJsConfirm(
+            view: WebView,
+            url: String,
+            message: String,
+            result: JsResult,
+        ): Boolean = askScript(view, PageDialog.Confirm(siteAsking(url), message), result)
+
+        override fun onJsPrompt(
+            view: WebView,
+            url: String,
+            message: String,
+            defaultValue: String?,
+            result: JsPromptResult,
+        ): Boolean {
+            val request = PageDialog.Prompt(siteAsking(url), message, defaultValue.orEmpty())
+            val asked =
+                view === webView &&
+                    ask(
+                        request,
+                    ) { ok, values -> if (ok) result.confirm(values.firstOrNull().orEmpty()) else result.cancel() }
+            if (!asked) result.cancel()
+            return true
+        }
+
+        // Leaving is never held up by a page.
+        override fun onJsBeforeUnload(
+            view: WebView,
+            url: String,
+            message: String,
+            result: JsResult,
+        ): Boolean {
+            result.confirm()
+            return true
+        }
+
+        private fun askScript(
+            view: WebView,
+            request: PageDialog,
+            result: JsResult,
+        ): Boolean {
+            val asked = view === webView && ask(request) { ok, _ -> if (ok) result.confirm() else result.cancel() }
+            if (!asked) result.cancel()
+            return true
+        }
+
+        // Overridden to grant protected media, so every other resource is denied here too.
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val protectedMedia = PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+            if (protectedMedia in request.resources) request.grant(arrayOf(protectedMedia)) else request.deny()
+        }
+
+        override fun onGeolocationPermissionsShowPrompt(
+            origin: String,
+            callback: GeolocationPermissions.Callback,
+        ) = callback.invoke(origin, false, false)
+
+        override fun onShowFileChooser(
+            view: WebView,
+            callback: ValueCallback<Array<Uri>>,
+            params: FileChooserParams,
+        ): Boolean {
+            callback.onReceiveValue(null)
+            if (pageInFront) notice = R.string.uploads_unsupported
+            return true
+        }
+
+        // Without these a page cannot go full screen, and players hide their full-screen button.
+        override fun onShowCustomView(
+            view: View,
+            callback: CustomViewCallback,
+        ) {
+            if (fullScreen != null || !pageInFront) {
+                callback.onCustomViewHidden()
+                return
+            }
+            fullScreen = view
+            fullScreenCallback = callback
+        }
+
+        override fun onHideCustomView() {
+            fullScreen = null
+            fullScreenCallback = null
         }
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,7 @@ fun BrowserScreen(
     settings: SettingsStore,
     keyCounter: KeyCounter?,
     start: StartViewModel,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val crashed = host.crashedUrl != null
@@ -71,8 +73,12 @@ fun BrowserScreen(
             )
         }
         if (pageFocused) CursorPointer(cursor)
+        LaunchedEffect(pageShown) { if (!pageShown) host.leaveFullScreen() }
+        host.fullScreen?.let { view ->
+            key(view) { AndroidView(factory = { view }, modifier = Modifier.fillMaxSize().background(Color.Black)) }
+        }
         if (navigator.showingPage) {
-            PageChrome(host, navigator, settings, start)
+            PageChrome(host, navigator, settings, start, onBack)
             if (crashed && navigator.typing == null) CrashMessage(onRetry = host::retry)
             if (keyCounter != null) KeyCount(keyCounter, Modifier.align(Alignment.BottomStart))
         }
@@ -86,6 +92,7 @@ private fun PageChrome(
     navigator: Navigator,
     settings: SettingsStore,
     start: StartViewModel,
+    onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
@@ -114,8 +121,16 @@ private fun PageChrome(
         delay(NOTICE_MS)
         notice = null
     }
+    LaunchedEffect(host.notice) {
+        if (host.notice == null) return@LaunchedEffect
+        delay(NOTICE_MS)
+        host.clearNotice()
+    }
 
     val loading = host.progress < 100
+    // Under the address overlay they wait, so they take no focus from it.
+    val covered = navigator.typing != null
+    val dialog = host.dialog.takeIf { !covered }
     BrowsingChrome(
         BrowsingState(
             PageInfo(
@@ -130,7 +145,9 @@ private fun PageChrome(
             progress = if (loading) host.progress / 100f else null,
             showHint = hint,
             showControls = navigator.controls && host.crashedUrl == null,
-            notice = bookmarkNotice?.let { stringResource(it) } ?: notice,
+            notice = (bookmarkNotice ?: host.notice)?.let { stringResource(it) } ?: notice,
+            error = host.error.takeIf { !covered },
+            dialog = dialog,
         ),
         onEvent = { event ->
             when (event) {
@@ -188,8 +205,17 @@ private fun PageChrome(
                     navigator.show(Screen.Settings)
                 }
 
-                // Dialogs come with task 2.15 and errors with 2.16.
-                else -> {}
+                BrowsingEvent.Retry -> {
+                    host.retryError()
+                }
+
+                BrowsingEvent.GoBack -> {
+                    onBack()
+                }
+
+                is BrowsingEvent.DialogAnswer -> {
+                    host.answerDialog(dialog, event.ok, event.values)
+                }
             }
         },
     )

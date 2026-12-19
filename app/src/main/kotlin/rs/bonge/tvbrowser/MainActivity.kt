@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
                         start.clearNotice()
                     }
                 }
-                BrowserScreen(host, navigator, cursor, settings, keyCounter, start)
+                BrowserScreen(host, navigator, cursor, settings, keyCounter, start, onBack = ::goBack)
                 NavDisplay(
                     backStack = navigator.backStack,
                     onBack = ::goBack,
@@ -200,11 +200,30 @@ class MainActivity : ComponentActivity() {
 
     private fun openPage(url: String) {
         cursor.reset()
-        if (navigator.showingPage) host.openFromPage(url) else host.open(url)
+        if (navigator.showingPage) {
+            host.openFromPage(url)
+        } else if (!host.open(url)) {
+            // Another app took the address.
+            navigator.back { false }
+            return
+        }
         navigator.showPage()
     }
 
-    private fun goBack() = navigator.back(host::back)
+    private fun goBack() {
+        when (host.dismiss()) {
+            BrowserHost.Dismissed.Closed -> {}
+
+            BrowserHost.Dismissed.LeavePage -> {
+                host.leave()
+                navigator.showStart()
+            }
+
+            BrowserHost.Dismissed.Nothing -> {
+                navigator.back(host::back)
+            }
+        }
+    }
 
     private fun openDebugPage(intent: Intent) {
         if (!BuildConfig.DEBUG) return
@@ -259,6 +278,10 @@ class MainActivity : ComponentActivity() {
     // With the controls open, only holding Select is taken, which closes them.
     // Keys arrive here before the keyboard app while it is hidden (PageWebView). While it shows, the page gets them.
     private fun handlePageKey(event: KeyEvent): Boolean {
+        // A page shown full screen gets no D-pad keys of its own.
+        if (host.fullScreen != null) {
+            return event.isSelect() || event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
+        }
         if (navigator.controls && event.isSelect()) return selectKey.handle(event, onPage = false)
         if (!host.acceptsPageKeys) return false
         if (host.webView.keyboardShowing) {

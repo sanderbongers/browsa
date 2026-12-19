@@ -1,0 +1,257 @@
+package rs.bonge.tvbrowser
+
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ActivityScenario
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.SocketException
+import kotlin.concurrent.thread
+
+/**
+ * What a page can ask of the browser: dialogs, signing in, downloads and links for other apps. With the app's own
+ * data, so only for an emulator. Its pages come from a server in the test.
+ */
+class PageRequestsTest {
+    @get:Rule(order = 0)
+    val compose = createEmptyComposeRule()
+
+    @get:Rule(order = 1)
+    val remote = RemoteRule()
+
+    private lateinit var activity: MainActivity
+    private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+    private val base = "http://127.0.0.1:${server.localPort}"
+
+    init {
+        thread(isDaemon = true) {
+            try {
+                while (true) {
+                    val socket = server.accept()
+                    thread(isDaemon = true) {
+                        val reader = socket.getInputStream().bufferedReader()
+                        val request = reader.readLine().orEmpty()
+                        // Read to the end, or closing the socket can reset the connection.
+                        var header = reader.readLine()
+                        while (!header.isNullOrEmpty()) header = reader.readLine()
+                        socket.use {
+                            it.getOutputStream().write(
+                                response(request.split(" ").getOrNull(1)).toByteArray(),
+                            )
+                        }
+                    }
+                }
+            } catch (_: SocketException) {
+                // The test closed the server.
+            }
+        }
+    }
+
+    private fun response(path: String?): String {
+        val close = "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+        return when (path) {
+            "/file" -> {
+                "HTTP/1.1 200 OK\r\nContent-Disposition: attachment; filename=a.bin\r\n${close}data"
+            }
+
+            "/secret" -> {
+                "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"test\"\r\n${close}Refused"
+            }
+
+            "/alert" -> {
+                page("<script>alert('Hello from the page'); document.title = 'After alert'</script>")
+            }
+
+            "/confirm" -> {
+                page("<script>document.title = 'Answer ' + confirm('Sure?')</script>")
+            }
+
+            "/prompt" -> {
+                page("<script>document.title = 'Answer ' + prompt('Name?', 'Ada')</script>")
+            }
+
+            "/full" -> {
+                page(
+                    "<div style='position:fixed;inset:0' onclick='this.requestFullscreen()'>Full</div><script>" +
+                        "document.onfullscreenchange = () =>" +
+                        " document.title = document.fullscreenElement ? 'On' : 'Off'" +
+                        "</script>",
+                )
+            }
+
+            "/auto" -> {
+                page(
+                    "<script>location = 'nosuchscheme://nowhere';" +
+                        "setTimeout(() => document.title = 'Waited', 500)</script>",
+                )
+            }
+
+            else -> {
+                page("<p>Text")
+            }
+        }
+    }
+
+    private fun page(body: String) =
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" +
+            "<title>Page</title>$body"
+
+    @After
+    fun closeServer() = server.close()
+
+    private fun page(): WebView =
+        activity.window.decorView
+            .find()!!
+
+    private fun View.find(): WebView? =
+        this as? WebView ?: (this as? ViewGroup)?.let { group ->
+            (0 until group.childCount).firstNotNullOfOrNull { group.getChildAt(it).find() }
+        }
+
+    private fun open(address: String) {
+        ActivityScenario.launch(MainActivity::class.java).onActivity { activity = it }
+        compose.press(Key.DirectionCenter)
+        compose.onNode(hasSetTextAction()).performTextInput(address)
+        compose.onNode(hasSetTextAction()).performImeAction()
+    }
+
+    private fun awaitText(text: String) =
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun awaitGone(text: String) =
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
+
+    private fun awaitTitle(title: String) =
+        compose.waitUntil(10_000) { compose.runOnUiThread { page().title } == title }
+
+    private fun back() = compose.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
+
+    @Test
+    fun alertShowsUnderTheSitesNameAndTheScriptContinuesAfterOk() {
+        open("$base/alert")
+        awaitText("Hello from the page")
+        compose.onNodeWithText("127.0.0.1").assertExists()
+        compose.onNodeWithText("OK").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+        awaitGone("Hello from the page")
+        awaitTitle("After alert")
+        compose.waitUntil(5_000) { page().isFocused }
+    }
+
+    @Test
+    fun backCancelsAConfirmAndThePageStaysOpen() {
+        open("$base/confirm")
+        awaitText("Sure?")
+        back()
+        awaitGone("Sure?")
+        awaitTitle("Answer false")
+        assertEquals(View.VISIBLE, page().visibility)
+    }
+
+    @Test
+    fun promptReturnsItsFieldsText() {
+        open("$base/prompt")
+        awaitText("Name?")
+        compose.onNode(hasSetTextAction()).assertIsFocused()
+        compose.onNode(hasSetTextAction()).performImeAction()
+        awaitTitle("Answer Ada")
+    }
+
+    @Test
+    fun signInIsAskedInTheAppAndCancellingShowsTheSitesRefusal() {
+        open("$base/secret")
+        awaitText("This site asks you to sign in.")
+        compose.onNodeWithText("User name").assertIsFocused()
+        back()
+        awaitGone("This site asks you to sign in.")
+        compose.waitUntil(5_000) { page().isFocused }
+    }
+
+    private fun pressSelect() =
+        compose.runOnUiThread {
+            val now = SystemClock.uptimeMillis()
+            activity.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+            activity.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+        }
+
+    @Test
+    fun aPageGoesFullScreenAndBackLeavesItOnTheSamePage() {
+        open("$base/full")
+        awaitTitle("Page")
+        compose.waitUntil(5_000) { page().isFocused }
+        pressSelect()
+        awaitTitle("On")
+        back()
+        awaitTitle("Off")
+        assertEquals("$base/full", compose.runOnUiThread { page().url })
+        assertEquals(View.VISIBLE, page().visibility)
+    }
+
+    @Test
+    fun aDownloadShowsANoticeAndNothingElse() {
+        open("$base/")
+        awaitTitle("Page")
+        compose.runOnUiThread { page().loadUrl("$base/file") }
+        awaitText("Downloads aren't supported")
+        awaitGone("Downloads aren't supported")
+    }
+
+    @Test
+    fun anAddressForAnotherAppLeavesThePageAndItsHistoryForContinue() {
+        open("$base/first")
+        awaitTitle("Page")
+        compose.runOnUiThread { page().loadUrl("$base/second") }
+        compose.waitUntil(10_000) { compose.runOnUiThread { page().url } == "$base/second" }
+        compose.waitForIdle()
+        back()
+        compose.waitUntil(10_000) { compose.runOnUiThread { page().url } == "$base/first" }
+        back()
+        compose.waitUntil(5_000) { page().visibility == View.INVISIBLE }
+        compose.waitForIdle()
+        compose.press(Key.DirectionCenter)
+        compose.onNode(hasSetTextAction()).performTextInput("nosuchscheme://nowhere")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        awaitText("Can't open this kind of link")
+        back()
+        awaitGone("Can't open this kind of link")
+        compose.waitUntil(5_000) { page().visibility == View.INVISIBLE }
+        assertEquals("$base/first", compose.runOnUiThread { page().url })
+        assertEquals(true, compose.runOnUiThread { page().canGoForward() })
+    }
+
+    @Test
+    fun aPageCannotStartAnotherAppByItself() {
+        open("$base/auto")
+        awaitTitle("Waited")
+        assertEquals(0, compose.onAllNodesWithText("Can't open this kind of link").fetchSemanticsNodes().size)
+        assertEquals(View.VISIBLE, page().visibility)
+    }
+
+    @Test
+    fun aLinkNoAppOpensShowsAnErrorAndGoBackReturnsToStart() {
+        open("nosuchscheme://nowhere")
+        awaitText("Can't open this kind of link")
+        compose.onNodeWithText("Retry").assertIsFocused()
+        compose.press(Key.DirectionRight)
+        compose.onNodeWithText("Go back").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+        awaitGone("Can't open this kind of link")
+        compose.waitForIdle()
+        compose.onNodeWithText("Search or type a web address").assertIsFocused()
+    }
+}

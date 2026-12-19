@@ -36,6 +36,7 @@
     <string name="home">Home</string>
     <string name="zoom_level">Zoom %1$d%%</string>
     <string name="downloads_unsupported">Downloads aren\'t supported</string>
+    <string name="uploads_unsupported">Uploading files isn\'t supported</string>
 
     <!-- Address overlay and voice input (SPEC 5.4, 5.5) -->
     <string name="listening">Listening…</string>
