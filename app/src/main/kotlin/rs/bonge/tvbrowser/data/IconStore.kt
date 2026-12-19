@@ -113,7 +113,7 @@ class IconStore(
         val file = existing(domain) ?: return null
         val bitmap =
             try {
-                file.inputStream().use { decode(it.readNBytes(MAX_BYTES + 1)) }
+                file.inputStream().use { decode(it.readAtMost(MAX_BYTES + 1)) }
             } catch (_: IOException) {
                 null
             } ?: return null

@@ -5,6 +5,7 @@ import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONArray
 import org.json.JSONException
+import rs.bonge.tvbrowser.data.readAtMost
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -34,7 +35,7 @@ class EngineSuggestions
             try {
                 connection.connectTimeout = TIMEOUT_MS
                 connection.readTimeout = TIMEOUT_MS
-                connection.inputStream.use { it.readNBytes(MAX_ANSWER).decodeToString() }
+                connection.inputStream.use { it.readAtMost(MAX_ANSWER).decodeToString() }
             } finally {
                 connection.disconnect()
             }

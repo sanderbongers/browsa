@@ -1,5 +1,6 @@
 package rs.bonge.tvbrowser
 
+import android.os.Build
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onRoot
@@ -23,5 +24,12 @@ class RemoteRule : ExternalResource() {
 
     override fun before() = instrumentation.setInTouchMode(false)
 
-    override fun after() = instrumentation.resetInTouchMode()
+    override fun after() {
+        // Before Android 13 there is no default to return to, so it goes back to what the compose rule set.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            instrumentation.resetInTouchMode()
+        } else {
+            instrumentation.setInTouchMode(true)
+        }
+    }
 }
