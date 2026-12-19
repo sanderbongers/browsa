@@ -32,7 +32,6 @@ Open **TV browser** from the TV launcher.
 ## Development
 
 Run the same checks and release build as CI with `./gradlew check assembleRelease`.
-The [project specification](SPEC.md) covers the remote controls, screens and planned features.
 
 ## Screenshot credits
 
