@@ -11,9 +11,11 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.requestFocus
 import androidx.core.net.toUri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -304,6 +306,33 @@ class PageRequestsTest {
         back()
         compose.waitUntil(5_000) { page().visibility == View.INVISIBLE }
         assertEquals("$base/first", compose.runOnUiThread { page().url })
+    }
+
+    @Test
+    fun clearingBrowsingDataAlsoRemovesThePageToContinueWith() {
+        open("$base/first")
+        awaitTitle("Page")
+        compose.waitUntil(5_000) { page().isShown && page().isFocused }
+        back()
+        compose.waitUntil(5_000) { page().visibility == View.INVISIBLE }
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Continue", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithContentDescription("Settings").requestFocus()
+        compose.press(Key.DirectionCenter)
+        compose.onNodeWithText("Clear browsing data").requestFocus()
+        compose.press(Key.DirectionCenter)
+        awaitText("Choose what to remove from this TV.")
+        compose.onNodeWithText("Clear").requestFocus()
+        compose.press(Key.DirectionCenter)
+        awaitGone("Choose what to remove from this TV.")
+        back()
+
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Continue", substring = true).fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithContentDescription("Settings").assertExists()
     }
 
     @Test

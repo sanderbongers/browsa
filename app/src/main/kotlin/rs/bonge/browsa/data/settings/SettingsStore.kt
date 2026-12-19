@@ -41,6 +41,12 @@ class SettingsStore(
             it[Keys.LastPageTitle] = page.title
         }
 
+    suspend fun clearLastPage() =
+        store.edit {
+            it.remove(Keys.LastPageUrl)
+            it.remove(Keys.LastPageTitle)
+        }
+
     private fun read(preferences: Preferences): Settings {
         val defaults = Settings()
         val lastUrl = preferences[Keys.LastPageUrl]

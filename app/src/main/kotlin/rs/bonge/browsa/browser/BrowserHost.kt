@@ -48,6 +48,7 @@ import rs.bonge.browsa.sites.domainOf
 import kotlin.coroutines.resume
 
 internal const val TAG = "Browsa"
+private const val BLANK = "about:blank"
 
 // A reserved name (RFC 2606) that no real site has: WebView reports drawn pages under it.
 private const val DRAWN_PAGE_ORIGIN = "https://browsa.invalid/"
@@ -493,6 +494,14 @@ class BrowserHost(
         errorCommitted = false
     }
 
+    /** Lets go of the page, so nothing of it is left to continue with or to go back to. */
+    fun closePage() {
+        leave()
+        clearError()
+        forgetPage()
+        webView.loadUrl(BLANK)
+    }
+
     private fun forgetPage() {
         pageUrl = null
         pageTitle = ""
@@ -735,7 +744,7 @@ class BrowserHost(
             val shownAsError = error != null && url == errorUrl
             val failed = shownAsError || (url != null && url == failedUrl)
             // A first page that failed stays the first: trying it again and failing again still leaves the page.
-            if (firstHistoryIndex == null && !shownAsError) firstHistoryIndex = index
+            if (firstHistoryIndex == null && !shownAsError && url != BLANK) firstHistoryIndex = index
             previousStack = stack
             // Not for an address the page before only rewrote, nor for the WebView's own page about the failure.
             if (shownAsError) {

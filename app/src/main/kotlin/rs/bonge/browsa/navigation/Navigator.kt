@@ -40,6 +40,11 @@ class Navigator(
     /** Shows the page, with the start screen behind it. */
     fun showPage() = replace(Screen.Start, Screen.Browsing)
 
+    /** Takes the page out from behind the screen that shows, so Back returns to the start screen. */
+    fun dropPage() {
+        if (!showingPage) screens.remove(Screen.Browsing)
+    }
+
     /** Shows [screen] over the current one. */
     fun show(screen: Screen) {
         closeOverlays()

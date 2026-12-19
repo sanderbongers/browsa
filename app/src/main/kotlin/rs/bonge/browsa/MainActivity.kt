@@ -222,7 +222,13 @@ class MainActivity : ComponentActivity() {
     private suspend fun clearData(chosen: Set<BrowsingData>) =
         // Finished even when the settings screen goes away meanwhile, so nothing chosen is left behind.
         withContext(NonCancellable) {
-            if (BrowsingData.History in chosen) history.clearAll()
+            if (BrowsingData.History in chosen) {
+                history.clearAll()
+                // The page to continue with is part of where the person has been.
+                host.closePage()
+                navigator.dropPage()
+                settings.clearLastPage()
+            }
             if (BrowsingData.Cookies in chosen) host.clearSiteData()
             if (BrowsingData.Cache in chosen) host.clearCache()
         }
