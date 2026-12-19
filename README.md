@@ -2,16 +2,20 @@
 
 A web browser for Android TV.
 
-![Start screen with a Continue tile for Moon and bookmarks for Google, YouTube and Wikipedia](docs/screenshots/start.png)
+<p>
+  <a href="docs/screenshots/start.png"><img src="docs/screenshots/start.png" width="49%"
+    alt="Start screen with bookmarks for Google, YouTube and Wikipedia"></a>
+  <a href="docs/screenshots/browsing.png"><img src="docs/screenshots/browsing.png" width="49%"
+    alt="Bookmark button focused above the Moon photograph on Wikipedia"></a>
+</p>
 
 ## Features
 
+- A cursor controlled by the TV remote’s directional pad.
 - Web search and address suggestions from bookmarks and browsing history.
-- A start screen with bookmarks in your preferred order and a shortcut to your last page.
-- Page zoom up to 175%.
+- Start-screen bookmarks in your preferred order.
+- Page zoom up to 175%, remembered per site.
 - Browsing history grouped by day.
-
-![Bookmark button focused above the Moon photograph on Wikipedia](docs/screenshots/browsing.png)
 
 ## Build and install
 
