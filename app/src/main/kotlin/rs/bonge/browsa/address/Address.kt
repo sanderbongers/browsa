@@ -61,7 +61,6 @@ fun Address(
                 scope.launch { onOpen(model.addressFor(event.suggestion)) }
             }
 
-            // Voice comes with task 2.10.
             AddressEvent.Voice -> {}
         }
     })

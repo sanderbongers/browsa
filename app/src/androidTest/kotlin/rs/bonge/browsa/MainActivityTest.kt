@@ -83,11 +83,9 @@ class MainActivityTest {
 
         // The overlay opens with the field focused, and Back returns to the search field.
         val fieldBounds = search().getUnclippedBoundsInRoot()
-        val voiceBounds = compose.onNodeWithContentDescription("Voice search").getUnclippedBoundsInRoot()
         compose.press(Key.DirectionCenter)
         compose.onNode(hasSetTextAction()).assertIsFocused()
         assertEquals(fieldBounds, search().getUnclippedBoundsInRoot())
-        assertEquals(voiceBounds, compose.onNodeWithContentDescription("Voice search").getUnclippedBoundsInRoot())
         back()
         compose.waitForIdle()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()

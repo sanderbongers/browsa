@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import rs.bonge.browsa.R
+import rs.bonge.browsa.address.VOICE_INPUT
 import rs.bonge.browsa.data.bookmarks.BookmarkDao
 import rs.bonge.browsa.data.settings.SettingsStore
 import rs.bonge.browsa.sites.Site
@@ -86,7 +87,10 @@ class StartViewModel
 
         val state: StateFlow<StartState> =
             combine(rows, settings.settings) { stored, saved ->
-                stored.copy(continueWith = saved.lastPage?.let { siteOf(it.url, it.title) })
+                stored.copy(
+                    continueWith = saved.lastPage?.let { siteOf(it.url, it.title) },
+                    voiceAvailable = VOICE_INPUT,
+                )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StartState(loading = true))
 
         fun clearNotice() {

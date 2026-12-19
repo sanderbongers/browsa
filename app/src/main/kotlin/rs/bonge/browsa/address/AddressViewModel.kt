@@ -56,8 +56,8 @@ class AddressViewModel
                         searches.typed == pages.typed ||
                             (pages.typed.isNotBlank() && it.query.startsWith(pages.typed.trim(), ignoreCase = true))
                     }
-                AddressState((pages.items + fitting).take(MAX_SUGGESTIONS))
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AddressState())
+                AddressState((pages.items + fitting).take(MAX_SUGGESTIONS), voiceAvailable = VOICE_INPUT)
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AddressState(voiceAvailable = VOICE_INPUT))
 
         fun type(text: String) {
             typed.value = text

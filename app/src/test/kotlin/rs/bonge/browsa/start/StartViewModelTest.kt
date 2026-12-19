@@ -54,7 +54,7 @@ class StartViewModelTest {
         runTest {
             val viewModel = models.track(StartViewModel(dao, settings()))
             assertEquals(StartState(loading = true), viewModel.state.value)
-            assertEquals(StartState(), viewModel.state.first { !it.loading })
+            assertEquals(StartState(voiceAvailable = false), viewModel.state.first { !it.loading })
         }
 
     @Test

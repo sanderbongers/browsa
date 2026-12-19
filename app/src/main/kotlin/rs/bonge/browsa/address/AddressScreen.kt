@@ -43,6 +43,9 @@ sealed interface Suggestion {
     ) : Suggestion
 }
 
+/** Voice input does nothing yet, so its button stays hidden. */
+const val VOICE_INPUT = false
+
 /** What the overlay shows. [listening] holds the words heard so far while voice input runs, or null. */
 data class AddressState(
     val suggestions: List<Suggestion> = emptyList(),
