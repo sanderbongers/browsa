@@ -31,7 +31,7 @@ Open **Browsa** from the TV launcher.
 
 ## Development
 
-Run the same checks and release build as CI with `./gradlew check assembleRelease`.
+Run the same checks and release build as CI with `./gradlew check assembleRelease bundleRelease`.
 To check a UI change locally, run `./gradlew updateDebugScreenshotTestDefaultTestSuite` before editing,
 then `./gradlew testDebugScreenshotTestDefaultTestSuite` afterward.
 
