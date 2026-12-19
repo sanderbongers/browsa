@@ -1,15 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:pathData="M45,54a9,22 0,1 0,18 0a9,22 0,1 0,-18 0M32,54h44M34.95,43h38.1M34.95,65h38.1"
-        android:strokeWidth="3"
-        android:strokeColor="@color/text_primary" />
-    <path
-        android:pathData="M32,54a22,22 0,1 0,44 0a22,22 0,1 0,-44 0"
-        android:strokeWidth="4"
-        android:strokeColor="@color/accent" />
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="-24">
+        <path
+            android:pathData="M24,54a30,10 0,0 1,60 0"
+            android:strokeWidth="3.4"
+            android:strokeColor="#FFFFFFFF" />
+    </group>
+    <path android:pathData="M35,54a19,19 0,1 0,38 0a19,19 0,1 0,-38 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#FF5750F0"
+                android:endX="68"
+                android:endY="70"
+                android:startColor="#FF86CBFF"
+                android:startX="40"
+                android:startY="38"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="-24">
+        <clip-path android:pathData="M35,54a19,19 0,1 0,38 0a19,19 0,1 0,-38 0" />
+        <path
+            android:pathData="M24,54a30,10 0,0 0,60 0"
+            android:strokeWidth="7.4"
+            android:strokeColor="#FF14161A" />
+    </group>
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="-24">
+        <path
+            android:pathData="M24,54a30,10 0,0 0,60 0"
+            android:strokeWidth="3.4"
+            android:strokeColor="#FFFFFFFF" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M67.2,63.2m-4.2,0a4.2,4.2 0,1 0,8.4 0a4.2,4.2 0,1 0,-8.4 0" />
+    </group>
 </vector>
