@@ -115,7 +115,9 @@ private fun PageChrome(
 
     // Holding Select is the only way to the controls, so it is told once, unless it was found already.
     val tipDone by remember(settings) { settings.settings.map { it.controlsTipDone } }.collectAsState(true)
-    val showTip = !tipDone && host.pagesLoaded > 0 && host.pageUrl != null && host.acceptsPageKeys
+    val noticeShown = bookmarkNotice ?: host.notice
+    val showTip =
+        !tipDone && noticeShown == null && host.pagesLoaded > 0 && host.pageUrl != null && host.acceptsPageKeys
     LaunchedEffect(showTip) {
         if (!showTip) return@LaunchedEffect
         delay(TIP_MS)
@@ -146,7 +148,7 @@ private fun PageChrome(
             textSize = host.textSize,
             choosingTextSize = choosingTextSize,
             notice =
-                (bookmarkNotice ?: host.notice ?: R.string.controls_tip.takeIf { showTip })?.let { stringResource(it) },
+                (noticeShown ?: R.string.controls_tip.takeIf { showTip })?.let { stringResource(it) },
             error = (if (host.crashedUrl != null) PageError.PageCrashed else host.error).takeIf { !covered },
             dialog = dialog,
         ),
