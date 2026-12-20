@@ -1,6 +1,7 @@
 package rs.bonge.browsa.address
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,7 +29,6 @@ import rs.bonge.browsa.design.components.TvIconButton
 import rs.bonge.browsa.design.components.TvRow
 import rs.bonge.browsa.design.components.TvTextField
 import rs.bonge.browsa.design.components.focusWhenShown
-import rs.bonge.browsa.design.components.tryFocus
 import rs.bonge.browsa.sites.Site
 import rs.bonge.browsa.sites.artwork
 
@@ -99,6 +99,17 @@ fun AddressScreen(
             size = Size.VoiceButton,
         )
     }
+    val results: @Composable ColumnScope.() -> Unit = {
+        val heard = state.listening
+        if (heard != null) {
+            ListeningState(
+                heard.ifEmpty { stringResource(R.string.listening) },
+                Modifier.fillMaxWidth().padding(vertical = Space.S24),
+            )
+        } else {
+            state.suggestions.take(MAX_SUGGESTIONS).forEach { SuggestionRow(it, onEvent) }
+        }
+    }
     Box(modifier.fillMaxSize().then(inset), contentAlignment = alignment) {
         AddressOverlay(
             fieldWidth = size.width,
@@ -119,17 +130,8 @@ fun AddressScreen(
                 )
             },
             voice = if (state.voiceAvailable) voiceButton else null,
-        ) {
-            val heard = state.listening
-            if (heard != null) {
-                ListeningState(
-                    heard.ifEmpty { stringResource(R.string.listening) },
-                    Modifier.fillMaxWidth().padding(vertical = Space.S24),
-                )
-            } else {
-                state.suggestions.take(MAX_SUGGESTIONS).forEach { SuggestionRow(it, onEvent) }
-            }
-        }
+            content = if (state.listening == null && state.suggestions.isEmpty()) null else results,
+        )
     }
     // While listening, the microphone holds focus, so the keyboard stays closed.
     LaunchedEffect(listening) { if (listening) mic.focusWhenShown() else focus.focusWhenShown() }

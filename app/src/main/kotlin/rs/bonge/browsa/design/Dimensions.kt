@@ -42,6 +42,7 @@ object Size {
     val ListRowIcon = 32.dp
     val ControlsBarHeight = 72.dp
     val ControlsBarPadding = 16.dp
+    val BarAddressHeight = 48.dp
     val BarIcon = 32.dp
     val BarTitleWidth = 360.dp
     val BarButtonGap = 8.dp

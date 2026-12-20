@@ -56,7 +56,7 @@ fun AddressOverlay(
     voice: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     fieldWidth: Dp = Size.AddressField.width,
-    content: @Composable ColumnScope.() -> Unit,
+    content: (@Composable ColumnScope.() -> Unit)?,
 ) {
     val voiceWidth = if (voice == null) 0.dp else Size.VoiceButtonGap + Size.VoiceButton
     Column(
@@ -71,7 +71,7 @@ fun AddressOverlay(
             if (voice != null) voice()
         }
         // As wide as the field, so a focused row lines up with it.
-        Column(Modifier.width(fieldWidth), content = content)
+        if (content != null) Column(Modifier.width(fieldWidth), content = content)
     }
 }
 

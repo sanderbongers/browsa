@@ -38,15 +38,19 @@ import rs.bonge.browsa.design.Type
 internal fun secondaryColor(look: Look) =
     if (look == Look.Focused) Palette.OnFocusFill.copy(alpha = 0.7f) else Palette.TextSecondary
 
-/** The three row sizes. A [compact] row has its detail next to the title, and does not grow while focused. */
+/**
+ * The three row sizes. A [compact] row has its detail next to the title. In a panel a focused row does not grow
+ * ([grows]), so it keeps its margin to the panel's edge.
+ */
 enum class RowSize(
     val height: Dp,
     val icon: Dp,
     val padding: Dp = Space.S16,
     val gap: Dp = Space.S16,
     val compact: Boolean = false,
+    val grows: Boolean = false,
 ) {
-    List(Size.ListRowHeight, Size.ListRowIcon),
+    List(Size.ListRowHeight, Size.ListRowIcon, grows = true),
 
     /** Padded as the address field, so icons and titles line up with what is typed. */
     Suggestion(Size.SuggestionRowHeight, Size.SuggestionIcon, Space.S16 + Space.S4, Space.S12, compact = true),
@@ -106,7 +110,7 @@ fun RowFace(
 ) {
     Row(
         modifier
-            .focusScale(look, if (rowSize.compact) 1f else Focus.BUTTON_SCALE)
+            .focusScale(look, if (rowSize.grows) Focus.BUTTON_SCALE else 1f)
             .alpha(if (look == Look.Disabled) DISABLED_ALPHA else 1f)
             .fillMaxWidth()
             .height(rowSize.height)

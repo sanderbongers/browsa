@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,7 +21,6 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
-import rs.bonge.browsa.design.Focus
 import rs.bonge.browsa.design.Palette
 import rs.bonge.browsa.design.Radius
 import rs.bonge.browsa.design.Size
@@ -41,7 +39,7 @@ fun ControlsBar(
             .fillMaxWidth()
             .height(Size.ControlsBarHeight)
             .material(Radius.Panel)
-            .padding(horizontal = Size.ControlsBarPadding),
+            .padding(start = Space.S12, end = Size.ControlsBarPadding),
         horizontalArrangement = Arrangement.spacedBy(Size.BarButtonGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -83,10 +81,10 @@ fun BarAddressFace(
 ) {
     Row(
         modifier
-            .focusScale(look, Focus.BUTTON_SCALE)
+            .height(Size.BarAddressHeight)
             .clip(Radius.Tile)
             .background(if (look == Look.Focused) Palette.FocusFill else Color.Transparent)
-            .padding(horizontal = Space.S12, vertical = Space.S4),
+            .padding(start = Space.S8, end = Space.S16),
         horizontalArrangement = Arrangement.spacedBy(Space.S12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
