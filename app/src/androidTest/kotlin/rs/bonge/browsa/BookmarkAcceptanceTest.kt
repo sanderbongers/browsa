@@ -21,6 +21,8 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -180,8 +182,12 @@ class BookmarkAcceptanceTest {
         compose.onNodeWithText("My title").requestFocus().assertIsFocused()
     }
 
+    private fun awaitMenu() =
+        compose.waitUntil(5_000) { compose.onNode(hasText("Open").and(isFocused())).isDisplayed() }
+
     private fun menu(label: String) {
         holdSelect()
+        awaitMenu()
         val choices = listOf("Open", "Rename", "Move", "Remove")
         choices.forEach { compose.onNodeWithText(it).assertIsDisplayed() }
         compose.onNodeWithText("Open").assertIsFocused()
@@ -266,7 +272,7 @@ class BookmarkAcceptanceTest {
             }
         val tile = compose.onNodeWithText("Continue: Previous").requestFocus().assertIsFocused()
         holdSelect()
-        compose.onNodeWithText("Open").assertIsFocused()
+        awaitMenu()
         back()
         tile.assertIsFocused()
         select()
@@ -275,13 +281,13 @@ class BookmarkAcceptanceTest {
 
         val loaded = compose.onNodeWithText("Continue: Page /new").requestFocus().assertIsFocused()
         holdSelect()
-        compose.onNodeWithText("Open").assertIsFocused()
+        awaitMenu()
         select()
         waitForPage("/new")
         back()
         loaded.requestFocus().assertIsFocused()
         holdSelect()
-        compose.onNodeWithText("Open").assertIsFocused()
+        awaitMenu()
         compose.press(Key.DirectionDown)
         compose.onNodeWithText("Close page").assertIsFocused()
         select()
