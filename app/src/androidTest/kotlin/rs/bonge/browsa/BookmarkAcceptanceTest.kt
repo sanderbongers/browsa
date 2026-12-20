@@ -145,6 +145,7 @@ class BookmarkAcceptanceTest {
 
     private fun select() = compose.press(Key.DirectionCenter)
 
+    /** Sent to the app itself: a keyboard that is still closing would take keys sent through the system. */
     private fun holdSelect() {
         val down = SystemClock.uptimeMillis()
 
@@ -152,20 +153,22 @@ class BookmarkAcceptanceTest {
             action: Int,
             repeat: Int,
             flags: Int = 0,
-        ) = instrumentation.sendKeySync(
-            KeyEvent(
-                down,
-                SystemClock.uptimeMillis(),
-                action,
-                KeyEvent.KEYCODE_DPAD_CENTER,
-                repeat,
-                0,
-                KeyCharacterMap.VIRTUAL_KEYBOARD,
-                0,
-                flags,
-                InputDevice.SOURCE_KEYBOARD,
-            ),
-        )
+        ) {
+            val event =
+                KeyEvent(
+                    down,
+                    SystemClock.uptimeMillis(),
+                    action,
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    repeat,
+                    0,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD,
+                    0,
+                    flags,
+                    InputDevice.SOURCE_KEYBOARD,
+                )
+            compose.runOnUiThread { activity.dispatchKeyEvent(event) }
+        }
         send(KeyEvent.ACTION_DOWN, 0)
         try {
             compose.mainClock.advanceTimeBy(ViewConfiguration.getLongPressTimeout().toLong() + 100)
