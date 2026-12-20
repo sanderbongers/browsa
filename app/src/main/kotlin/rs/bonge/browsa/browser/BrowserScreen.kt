@@ -1,6 +1,7 @@
 package rs.bonge.browsa.browser
 
 import android.view.View
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +16,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,7 +75,7 @@ fun BrowserScreen(
     }
 }
 
-/** The browsing chrome with the page's state: loading, the address hint, the controls and the zoom level. */
+/** The browsing chrome with the page's state: loading, the address hint, the controls and the text size. */
 @Composable
 private fun PageChrome(
     host: BrowserHost,
@@ -85,8 +85,7 @@ private fun PageChrome(
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
-    // The page the controls name, so the zoom is kept for that one, also while it is still loading.
+    // The page the controls name, so the text size is kept for that one, also while it is still loading.
     val url = host.openingUrl ?: host.pageUrl.orEmpty()
     val site = siteOf(url, if (host.openingUrl == null) host.pageTitle else "")
     val stored by start.state.collectAsStateWithLifecycle()
@@ -95,7 +94,9 @@ private fun PageChrome(
     val canBookmark = !stored.loading && host.openingUrl == null && url.isNotEmpty()
     val bookmarkNotice by start.notice.collectAsStateWithLifecycle()
     val domain = site.domain.takeIf { url.isNotEmpty() }
-    LaunchedEffect(host.webView, domain) { host.zoom = domain?.let { settings.zoom(it).first() } ?: DEFAULT_ZOOM }
+    LaunchedEffect(host.webView, domain) {
+        host.textSize = domain?.let { settings.zoom(it).first() } ?: DEFAULT_TEXT_SIZE
+    }
 
     // Not for a page that had already loaded when it was shown again.
     val loadedBefore = remember { host.pagesLoaded }
@@ -105,11 +106,6 @@ private fun PageChrome(
         hint = true
         delay(HINT_MS)
         hint = false
-    }
-    var notice by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(notice) {
-        delay(NOTICE_MS)
-        notice = null
     }
     LaunchedEffect(host.notice) {
         if (host.notice == null) return@LaunchedEffect
@@ -131,6 +127,8 @@ private fun PageChrome(
     // Under the address overlay they wait, so they take no focus from it.
     val covered = navigator.typing != null
     val dialog = host.dialog.takeIf { !covered }
+    var choosingTextSize by remember(navigator.controls, dialog != null) { mutableStateOf(false) }
+    if (choosingTextSize) BackHandler { choosingTextSize = false }
     BrowsingChrome(
         BrowsingState(
             PageInfo(
@@ -145,9 +143,10 @@ private fun PageChrome(
             progress = if (loading) host.progress / 100f else null,
             showHint = hint,
             showControls = navigator.controls && host.crashedUrl == null,
+            textSize = host.textSize,
+            choosingTextSize = choosingTextSize,
             notice =
-                (bookmarkNotice ?: host.notice)?.let { stringResource(it) }
-                    ?: notice ?: if (showTip) stringResource(R.string.controls_tip) else null,
+                (bookmarkNotice ?: host.notice ?: R.string.controls_tip.takeIf { showTip })?.let { stringResource(it) },
             error = (if (host.crashedUrl != null) PageError.PageCrashed else host.error).takeIf { !covered },
             dialog = dialog,
         ),
@@ -181,17 +180,19 @@ private fun PageChrome(
                     if (navigator.controls && canBookmark &&
                         host.openingUrl == null && url == host.pageUrl
                     ) {
-                        notice = null
                         start.add(site)
                     }
                 }
 
-                BrowsingEvent.Zoom -> {
-                    start.clearNotice()
-                    val zoom = nextZoom(host.zoom)
-                    host.zoom = zoom
-                    notice = resources.getString(R.string.zoom_level, zoom)
-                    if (domain != null) scope.launch { settings.setZoom(domain, zoom.takeIf { it != DEFAULT_ZOOM }) }
+                BrowsingEvent.TextSize -> {
+                    choosingTextSize = true
+                }
+
+                is BrowsingEvent.SetTextSize -> {
+                    host.textSize = event.percent
+                    if (domain != null) {
+                        scope.launch { settings.setZoom(domain, event.percent.takeIf { it != DEFAULT_TEXT_SIZE }) }
+                    }
                 }
 
                 BrowsingEvent.Home -> {

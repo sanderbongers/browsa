@@ -33,13 +33,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
 import rs.bonge.browsa.R
@@ -51,6 +48,7 @@ import rs.bonge.browsa.design.Size
 import rs.bonge.browsa.design.Space
 import rs.bonge.browsa.design.Type
 import rs.bonge.browsa.design.components.Checkbox
+import rs.bonge.browsa.design.components.ChosenMark
 import rs.bonge.browsa.design.components.DayHeading
 import rs.bonge.browsa.design.components.DialogPanel
 import rs.bonge.browsa.design.components.ReturnFocus
@@ -60,7 +58,6 @@ import rs.bonge.browsa.design.components.Toggle
 import rs.bonge.browsa.design.components.TvButton
 import rs.bonge.browsa.design.components.TvRow
 import rs.bonge.browsa.design.components.TvTextField
-import rs.bonge.browsa.design.components.contentColor
 import rs.bonge.browsa.design.components.focusWhenShown
 import rs.bonge.browsa.design.components.inert
 import rs.bonge.browsa.design.components.tryFocus
@@ -283,16 +280,7 @@ private fun Engines(
                             name,
                             { onEvent(SettingsEvent.Engine(index)) },
                             if (index == current) Modifier.focusRequester(chosen) else Modifier,
-                            trailing = { look ->
-                                if (index == current) {
-                                    Icon(
-                                        painterResource(R.drawable.ic_check),
-                                        null,
-                                        Modifier.size(20.dp),
-                                        tint = contentColor(look),
-                                    )
-                                }
-                            },
+                            trailing = { look -> if (index == current) ChosenMark(look) },
                         )
                     }
                 }

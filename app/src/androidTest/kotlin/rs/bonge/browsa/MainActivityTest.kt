@@ -201,7 +201,7 @@ class MainActivityTest {
             assertEquals(Color.BLUE, icon!!.bitmap.getPixel(96, 96))
         }
 
-    private fun waitForZoom(percent: Int) =
+    private fun waitForTextSize(percent: Int) =
         compose.waitUntil(5_000) { compose.runOnUiThread { page().settings.textZoom } == percent }
 
     /** Holds Select as a remote does: the key repeats, and Android marks one of the repeats as the long press. */
@@ -243,7 +243,7 @@ class MainActivityTest {
     fun opensTheControlsOverThePageAndGoesBackInOrder(): Unit =
         serve().use { server ->
             val first = "http://127.0.0.1:${server.localPort}/first"
-            // Another site, for the zoom.
+            // Another site, for the text size.
             val second = "http://localhost:${server.localPort}/second"
             openFromStart(first)
             waitForPage(first)
@@ -259,12 +259,21 @@ class MainActivityTest {
             address.assertDoesNotExist()
             waitForPage(first)
 
-            // Back closes the controls and not the page.
+            // Back closes the text size menu, then the controls and not the page.
             holdSelect()
-            compose.onNodeWithContentDescription("Zoom").requestFocus()
+            compose.onNodeWithContentDescription("Text size").requestFocus()
             compose.press(Key.DirectionCenter)
-            compose.onNodeWithText("Zoom 125%").assertExists()
-            waitForZoom(125)
+            compose.onNodeWithText("100%").assertIsFocused()
+            compose.press(Key.DirectionDown, times = 3)
+            compose.press(Key.DirectionCenter)
+            waitForTextSize(175)
+            compose.press(Key.DirectionUp, times = 2)
+            compose.press(Key.DirectionCenter)
+            waitForTextSize(125)
+            back()
+            compose.waitForIdle()
+            compose.onNodeWithText("125%").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Text size").assertIsFocused()
             back()
             compose.waitForIdle()
             address.assertDoesNotExist()
@@ -277,10 +286,10 @@ class MainActivityTest {
             compose.onNode(hasSetTextAction()).performTextInput(second)
             compose.onNode(hasSetTextAction()).performImeAction()
             waitForPage(second)
-            waitForZoom(100)
+            waitForTextSize(100)
             back()
             waitForPage(first)
-            waitForZoom(125)
+            waitForTextSize(125)
             back()
             compose.waitUntil(5_000) { page().visibility == View.INVISIBLE }
             compose.waitForIdle()

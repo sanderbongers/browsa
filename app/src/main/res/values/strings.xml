@@ -32,9 +32,9 @@
     <string name="bookmark_added">Added to bookmarks</string>
     <string name="bookmark_failed">Couldn’t save bookmark changes</string>
     <string name="bookmark_read_failed">Couldn’t load bookmarks</string>
-    <string name="zoom">Zoom</string>
+    <string name="text_size">Text size</string>
+    <string name="text_size_level">%1$d%%</string>
     <string name="home">Home</string>
-    <string name="zoom_level">Zoom %1$d%%</string>
     <string name="downloads_unsupported">Downloads aren\'t supported</string>
     <string name="uploads_unsupported">Uploading files isn\'t supported</string>
 

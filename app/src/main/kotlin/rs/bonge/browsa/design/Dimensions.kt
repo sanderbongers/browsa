@@ -61,6 +61,7 @@ object Size {
     val ListeningCircle = 64.dp
     val ActionPanelWidth = 320.dp
     val ActionRowHeight = 48.dp
+    val TextSizeMenuWidth = 160.dp
     val LiftedOutline = 2.dp
     val Chevron = 24.dp
     val DayHeadingHeight = 32.dp

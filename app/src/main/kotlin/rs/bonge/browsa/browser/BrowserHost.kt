@@ -192,10 +192,13 @@ class BrowserHost(
             navigator.inFront(Screen.Browsing) && crashedUrl == null && error == null && dialog == null &&
                 fullScreen == null
 
-    /** The text size of the pages in percent (SPEC 5.3). */
-    var zoom: Int
-        get() = webView.settings.textZoom
+    private var shownTextSize by mutableIntStateOf(DEFAULT_TEXT_SIZE)
+
+    /** The text size of the pages in percent. */
+    var textSize: Int
+        get() = shownTextSize
         set(percent) {
+            shownTextSize = percent
             webView.settings.textZoom = percent
         }
 

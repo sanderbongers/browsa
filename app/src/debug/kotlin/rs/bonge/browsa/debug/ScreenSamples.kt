@@ -106,9 +106,9 @@ val ScreenSamples =
         ScreenSample("Controls, loading, dark page") {
             OverPage(BrowsingState(Page.copy(loading = true), progress = 0.7f, showControls = true), dark = true)
         },
-        ScreenSample(
-            "Notice, zoom",
-        ) { OverPage(BrowsingState(Page, notice = stringResource(R.string.zoom_level, 125))) },
+        ScreenSample("Controls, text size") {
+            OverPage(BrowsingState(Page, showControls = true, textSize = 125, choosingTextSize = true))
+        },
         ScreenSample("Notice, download") {
             OverPage(BrowsingState(Page, notice = stringResource(R.string.downloads_unsupported)))
         },

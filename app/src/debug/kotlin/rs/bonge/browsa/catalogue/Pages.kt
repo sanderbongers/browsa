@@ -157,7 +157,7 @@ internal fun ButtonsPage() {
                 IconButtonFace(R.drawable.ic_arrow_forward, "Forward", Look.Disabled, raised = false)
                 IconButtonFace(R.drawable.ic_refresh, "Reload", Look.Focused, raised = false)
                 IconButtonFace(R.drawable.ic_bookmark_filled, "Bookmarked", Look.Resting, raised = false)
-                IconButtonFace(R.drawable.ic_zoom_in, "Zoom", Look.Resting, raised = false)
+                IconButtonFace(R.drawable.ic_format_size, "Text size", Look.Resting, raised = false)
                 IconButtonFace(R.drawable.ic_home, "Home", Look.Resting, raised = false)
                 IconButtonFace(R.drawable.ic_history, "History", Look.Resting, raised = false)
                 IconButtonFace(R.drawable.ic_settings, "Settings", Look.Resting, raised = false)
@@ -295,7 +295,7 @@ internal fun BrowsingPage() {
             IconButtonFace(R.drawable.ic_arrow_forward, "Forward", Look.Disabled, raised = false)
             IconButtonFace(R.drawable.ic_close, "Stop", Look.Resting, raised = false)
             IconButtonFace(R.drawable.ic_bookmark, "Bookmark", Look.Resting, raised = false)
-            IconButtonFace(R.drawable.ic_zoom_in, "Zoom", Look.Resting, raised = false)
+            IconButtonFace(R.drawable.ic_format_size, "Text size", Look.Resting, raised = false)
             IconButtonFace(R.drawable.ic_home, "Home", Look.Resting, raised = false)
             IconButtonFace(R.drawable.ic_history, "History", Look.Resting, raised = false)
             IconButtonFace(R.drawable.ic_settings, "Settings", Look.Resting, raised = false)
@@ -304,7 +304,7 @@ internal fun BrowsingPage() {
         Line {
             Sample("Address hint") { AddressHint("bnr.nl", secure = true) }
             Sample("Address hint, not secure") { AddressHint("example.com", secure = false) }
-            Sample("Notice") { Notice("Zoom 125%") }
+            Sample("Notice") { Notice("Added to bookmarks") }
             Sample("Listening") { ListeningState("weather in Amsterdam", pulse = false) }
         }
     }

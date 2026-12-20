@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.requestFocus
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -27,9 +28,16 @@ class BrowsingControlsFocusTest {
     private val events = mutableListOf<BrowsingEvent>()
     private var page by mutableStateOf(PageInfo(siteOf("https://nos.nl/", "NOS")))
 
+    private var choosing by mutableStateOf(false)
+
     private fun show() =
         compose.setContent {
-            BrowsaTheme { BrowsingChrome(BrowsingState(page, showControls = true), onEvent = { events += it }) }
+            BrowsaTheme {
+                BrowsingChrome(
+                    BrowsingState(page, showControls = true, choosingTextSize = choosing),
+                    onEvent = { events += it },
+                )
+            }
         }
 
     private fun button(label: String) = compose.onNodeWithContentDescription(label)
@@ -47,7 +55,7 @@ class BrowsingControlsFocusTest {
                 BrowsingEvent.OpenAddress,
                 BrowsingEvent.Reload,
                 BrowsingEvent.AddBookmark,
-                BrowsingEvent.Zoom,
+                BrowsingEvent.TextSize,
                 BrowsingEvent.Home,
                 BrowsingEvent.History,
                 BrowsingEvent.Settings,
@@ -75,5 +83,22 @@ class BrowsingControlsFocusTest {
         button("Forward").assertIsFocused()
         page = page.copy(canGoForward = false)
         compose.onNodeWithText("NOS").assertIsFocused()
+    }
+
+    @Test
+    fun theTextSizeMenuKeepsFocusAndGivesItBackToItsButton() {
+        show()
+        button("Text size").requestFocus()
+        choosing = true
+        compose.onNodeWithText("100%").assertIsFocused()
+        compose.press(Key.DirectionUp)
+        compose.onNodeWithText("100%").assertIsFocused()
+        compose.press(Key.DirectionDown, times = 2)
+        compose.press(Key.DirectionCenter)
+        compose.press(Key.DirectionLeft)
+        compose.onNodeWithText("150%").assertIsFocused()
+        assertEquals(listOf(BrowsingEvent.SetTextSize(150)), events)
+        choosing = false
+        button("Text size").assertIsFocused()
     }
 }
