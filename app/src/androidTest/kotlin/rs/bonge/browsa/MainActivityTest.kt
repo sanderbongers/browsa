@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.ui.input.key.Key
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -163,6 +165,10 @@ class MainActivityTest {
             val body =
                 if (slowPage.get() && path == "/first") {
                     """<a id="next" style="position:fixed;inset:0" href="/new">Next</a><img src="/slow.gif">"""
+                } else if (path == "/panel") {
+                    """<div id="panel" style="position:fixed;inset:0;overflow:auto"><p style="height:9999px">Text</div>"""
+                } else if (path == "/tall") {
+                    """<p style="height:9999px">Text"""
                 } else {
                     "<p>Text"
                 }
@@ -294,6 +300,80 @@ class MainActivityTest {
             compose.waitUntil(5_000) { page().visibility == View.INVISIBLE }
             compose.waitForIdle()
             search().assertIsFocused()
+        }
+
+    /** Presses a key of the remote on whatever has the focus, the page included, and lets go after [holdMs]. */
+    private fun pressOnPage(
+        keyCode: Int,
+        holdMs: Long = 0,
+    ) {
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            InstrumentationRegistry.getInstrumentation().sendKeySync(
+                KeyEvent(down, SystemClock.uptimeMillis(), action, keyCode, 0),
+            )
+            if (action == KeyEvent.ACTION_DOWN) SystemClock.sleep(holdMs)
+        }
+        compose.waitForIdle()
+    }
+
+    private fun controlsOpen() = compose.onAllNodesWithContentDescription("Reload").fetchSemanticsNodes().isNotEmpty()
+
+    /** Holds Up until the pointer is at the top edge, then waits for a late answer that would open the controls. */
+    private fun holdUpToTheTop() {
+        // The closing keyboard would end the hold early.
+        compose.waitUntil(5_000) {
+            compose.runOnUiThread { page().rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false }
+        }
+        pressOnPage(KeyEvent.KEYCODE_DPAD_UP, holdMs = 2_000)
+        SystemClock.sleep(300)
+        compose.waitForIdle()
+        assertTrue(!controlsOpen())
+    }
+
+    @Test
+    fun upAtTheTopOfThePageOpensTheControlsAndDownClosesThem(): Unit =
+        serve().use { server ->
+            val url = "http://127.0.0.1:${server.localPort}/tall"
+            openFromStart(url)
+            waitForPage(url)
+            holdUpToTheTop()
+
+            javascript("scrollTo(0, 2000)")
+            compose.waitUntil(5_000) { compose.runOnUiThread { page().canScrollVertically(-1) } }
+            pressOnPage(KeyEvent.KEYCODE_DPAD_UP)
+            SystemClock.sleep(300)
+            compose.waitForIdle()
+            assertTrue(!controlsOpen())
+
+            javascript("scrollTo(0, 0)")
+            compose.waitUntil(5_000) { !compose.runOnUiThread { page().canScrollVertically(-1) } }
+            pressOnPage(KeyEvent.KEYCODE_DPAD_UP)
+            compose.waitUntil(5_000) { controlsOpen() }
+            compose.onNodeWithText("Page /tall").assertIsFocused()
+
+            pressOnPage(KeyEvent.KEYCODE_DPAD_DOWN)
+            compose.waitUntil(5_000) { !controlsOpen() }
+            waitForPage(url)
+        }
+
+    @Test
+    fun upScrollsAPanelAtTheTopOfThePageBeforeItOpensTheControls(): Unit =
+        serve().use { server ->
+            val url = "http://127.0.0.1:${server.localPort}/panel"
+            openFromStart(url)
+            waitForPage(url)
+            holdUpToTheTop()
+
+            javascript("panel.scrollTop = 60")
+            // Input is handled apart from scripts, so it can miss a scroll position set just before.
+            SystemClock.sleep(300)
+            pressOnPage(KeyEvent.KEYCODE_DPAD_UP)
+            compose.waitUntil(5_000) { javascript("panel.scrollTop") == "0" }
+            assertTrue(!controlsOpen())
+
+            pressOnPage(KeyEvent.KEYCODE_DPAD_UP)
+            compose.waitUntil(5_000) { controlsOpen() }
         }
 
     private fun tip() = compose.onAllNodesWithText("Hold Select for bookmarks and more").fetchSemanticsNodes()

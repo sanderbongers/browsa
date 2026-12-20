@@ -100,5 +100,7 @@ class BrowsingControlsFocusTest {
         assertEquals(listOf(BrowsingEvent.SetTextSize(150)), events)
         choosing = false
         button("Text size").assertIsFocused()
+        compose.press(Key.DirectionDown)
+        assertEquals(BrowsingEvent.CloseControls, events.last())
     }
 }

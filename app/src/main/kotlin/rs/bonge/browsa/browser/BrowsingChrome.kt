@@ -26,6 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -80,6 +85,9 @@ data class BrowsingState(
 
 sealed interface BrowsingEvent {
     data object OpenAddress : BrowsingEvent
+
+    /** Down from the controls bar, back to the page. */
+    data object CloseControls : BrowsingEvent
 
     data object Back : BrowsingEvent
 
@@ -186,7 +194,15 @@ private fun Controls(
                 modifier = Modifier.focusRequester(address),
             )
         },
-        modifier = Modifier.onFocusChanged { focused = it.hasFocus }.inert(blocked || choosing).padding(SafeArea),
+        modifier =
+            Modifier
+                .onFocusChanged { focused = it.hasFocus }
+                .onPreviewKeyEvent {
+                    val down = it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown
+                    if (down) onEvent(BrowsingEvent.CloseControls)
+                    down
+                }.inert(blocked || choosing)
+                .padding(SafeArea),
     ) {
         BarButton(R.drawable.ic_arrow_back, R.string.back, enabled = page.canGoBack) { onEvent(BrowsingEvent.Back) }
         BarButton(R.drawable.ic_arrow_forward, R.string.forward, enabled = page.canGoForward) {

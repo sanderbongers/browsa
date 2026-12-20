@@ -113,7 +113,7 @@ private fun PageChrome(
         host.clearNotice()
     }
 
-    // Holding Select is the only way to the controls, so it is told once, unless it was found already.
+    // Nothing on the page shows the way to the controls, so it is told once, unless it was found already.
     val tipDone by remember(settings) { settings.settings.map { it.controlsTipDone } }.collectAsState(true)
     val noticeShown = bookmarkNotice ?: host.notice
     val showTip =
@@ -156,6 +156,10 @@ private fun PageChrome(
             when (event) {
                 BrowsingEvent.OpenAddress -> {
                     navigator.type(url)
+                }
+
+                BrowsingEvent.CloseControls -> {
+                    navigator.closeControls()
                 }
 
                 BrowsingEvent.Back -> {

@@ -33,13 +33,30 @@ private const val MOVE_SPEED = 1.44f
 private const val SCROLL_START_SPEED = 0.6f
 private const val SCROLL_SPEED = 2.4f
 
+// Whether a panel at the top edge, at a fraction of the page's width, can still scroll up. The WebView itself only
+// knows about the document.
+private const val SCROLLED_AT = """
+(fraction => {
+    let node = document.elementFromPoint(fraction * innerWidth, 0);
+    while (node?.shadowRoot) {
+        const inner = node.shadowRoot.elementFromPoint(fraction * innerWidth, 0);
+        if (!inner || inner === node) break;
+        node = inner;
+    }
+    for (; node; node = node.assignedSlot || node.parentNode || node.host) {
+        if (node.scrollTop > 0 && /auto|scroll/.test(getComputedStyle(node).overflowY)) return true;
+    }
+    return false;
+})"""
+
 /**
  * The cursor model of SPEC 4.2: the D-pad moves a pointer over the page, Select taps at it, and moving it into an edge
- * scrolls the page.
+ * scrolls the page. Pressing Up at the top edge with nothing left to scroll there calls [onPastTop].
  */
 class Cursor(
     private val host: BrowserHost,
     private val density: Float,
+    private val onPastTop: () -> Unit,
 ) {
     /** Where the pointer is, in pixels from the WebView's top left corner, unspecified until the WebView has a size. */
     var position by mutableStateOf(Offset.Unspecified)
@@ -89,9 +106,25 @@ class Cursor(
         held = direction
         heldSince = time
         lastFrame = time
+        // A new press only, so holding Up to the top of the page stops there.
+        if (direction == Direction.Up && current().y <= 0f) checkPastTop()
         move(direction, STEP_DP * density, SCROLL_STEP_DP * density)
         Choreographer.getInstance().removeFrameCallback(frame)
         Choreographer.getInstance().postFrameCallback(frame)
+    }
+
+    private fun checkPastTop() {
+        val view = host.webView
+        if (view.width == 0 || view.canScrollVertically(-1)) return
+        // A reply after the page moved on is for a press that no longer counts.
+        val press = heldSince
+        view.evaluateJavascript("$SCROLLED_AT(${current().x / view.width})") { scrolled ->
+            val stillThere = view === host.webView && heldSince == press && current().y <= 0f
+            if (scrolled == "false" && stillThere && host.acceptsPageKeys && !view.keyboardShowing) {
+                release()
+                onPastTop()
+            }
+        }
     }
 
     private fun onFrame(frameTimeNanos: Long) {

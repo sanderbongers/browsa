@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
                 onPageLoaded = ::rememberPage,
                 history = history,
             )
-        cursor = Cursor(host, resources.displayMetrics.density)
+        cursor = Cursor(host, resources.displayMetrics.density, onPastTop = { navigator.toggleControls() })
         val restored = savedInstanceState?.let(host::restoreState) == true
         if (savedInstanceState == null) incoming = intent
         setContent {
@@ -348,7 +348,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // On a page the D-pad moves the cursor, and Select taps only after a press is told from a long press (SPEC 4.2).
-    // With the controls open, only holding Select is taken, which closes them.
+    // With the controls open, only holding Select is taken, which closes them, as Down does in the bar itself.
     // Keys arrive here before the keyboard app while it is hidden (PageWebView). While it shows, the page gets them.
     private fun handlePageKey(event: KeyEvent): Boolean {
         // A page shown full screen gets no D-pad keys of its own.
