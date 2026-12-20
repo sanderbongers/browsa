@@ -247,6 +247,7 @@ class MainActivityTest {
             val second = "http://localhost:${server.localPort}/second"
             openFromStart(first)
             waitForPage(first)
+            assertEquals("\"undefined\"", javascript("typeof browsa"))
 
             // Letting go of Select opens nothing, and holding it again closes the controls.
             holdSelect()

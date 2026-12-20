@@ -33,7 +33,6 @@ import rs.bonge.browsa.address.AddressViewModel
 import rs.bonge.browsa.browser.BrowserHost
 import rs.bonge.browsa.browser.BrowserScreen
 import rs.bonge.browsa.browser.Cursor
-import rs.bonge.browsa.browser.KeyCounter
 import rs.bonge.browsa.browser.SelectKey
 import rs.bonge.browsa.browser.isSelect
 import rs.bonge.browsa.data.IconStore
@@ -73,7 +72,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var navigator: Navigator
     private lateinit var host: BrowserHost
     private lateinit var cursor: Cursor
-    private val keyCounter = if (BuildConfig.DEBUG) KeyCounter() else null
     private val selectKey =
         SelectKey(
             onShortPress = { cursor.tap() },
@@ -122,7 +120,7 @@ class MainActivity : ComponentActivity() {
                         start.clearNotice()
                     }
                 }
-                BrowserScreen(host, navigator, cursor, settings, keyCounter, start, onBack = ::goBack)
+                BrowserScreen(host, navigator, cursor, settings, start, onBack = ::goBack)
                 NavDisplay(
                     backStack = navigator.backStack,
                     onBack = ::goBack,
@@ -302,7 +300,6 @@ class MainActivity : ComponentActivity() {
         val html = intent.getStringExtra(EXTRA_DEBUG_HTML)
         if (url == null && html == null) return
         fromOtherApp = false
-        keyCounter?.reset()
         cursor.reset()
         if (url != null) host.open(url) else host.openHtml(html!!)
         navigator.showPage()
@@ -341,7 +338,6 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (handlePageKey(event)) return true
-        if (navigator.showingPage) keyCounter?.count(event)
         return super.dispatchKeyEvent(event)
     }
 
@@ -359,9 +355,7 @@ class MainActivity : ComponentActivity() {
             selectKey.reset()
             return false
         }
-        val handled = if (event.isSelect()) selectKey.handle(event, onPage = true) else cursor.handle(event)
-        if (handled) keyCounter?.count(event)
-        return handled
+        return if (event.isSelect()) selectKey.handle(event, onPage = true) else cursor.handle(event)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

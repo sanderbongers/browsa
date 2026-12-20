@@ -54,7 +54,6 @@ object Size {
     val LicenceScrollStep = 160.dp
     val HistoryColumnWidth = 640.dp
     val NoticeHeight = 40.dp
-    val EmptyStateTop = 32.dp
     val ProgressLine = 2.dp
     val AddressHintHeight = 32.dp
     val AddressHintPadding = 12.dp

@@ -12,9 +12,4 @@
         if (event.data && event.data.browsaPause) pauseMedia();
     });
     window.browsaPauseMedia = pauseMedia;
-
-    // The app's message object is missing where the WebView lacks WEB_MESSAGE_LISTENER.
-    if (typeof browsa !== "undefined") {
-        browsa.postMessage((window === window.top ? "main " : "frame ") + location.href);
-    }
 })();

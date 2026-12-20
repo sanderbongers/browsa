@@ -47,7 +47,7 @@ import rs.bonge.browsa.navigation.Screen
 import rs.bonge.browsa.sites.domainOf
 import kotlin.coroutines.resume
 
-internal const val TAG = "Browsa"
+private const val TAG = "Browsa"
 private const val BLANK = "about:blank"
 
 // A reserved name (RFC 2606) that no real site has: WebView reports drawn pages under it.
@@ -591,19 +591,9 @@ class BrowserHost(
                     world,
                 )
             }
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-                WebViewCompat.addWebMessageListener(
-                    this,
-                    "browsa",
-                    setOf("*"),
-                ) { _, message, origin, isMainFrame, _ ->
-                    Log.d(TAG, "Script ran: ${message.data} (origin $origin, main frame $isMainFrame)")
-                }
-            }
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 WebViewCompat.addDocumentStartJavaScript(this, script, setOf("*"))
             }
-            Log.d(TAG, "WebView created, document start script supported: $documentStartScript")
         }
 
     // about:blank and pages the app draws are not pages to return to.
@@ -819,7 +809,7 @@ class BrowserHost(
             view: WebView,
             detail: RenderProcessGoneDetail,
         ): Boolean {
-            Log.w(TAG, "Renderer gone, crashed: ${detail.didCrash()}, url: ${view.url}")
+            Log.w(TAG, "Renderer gone, crashed: ${detail.didCrash()}")
             val current = view === webView
             val url = view.url
             discard(view)

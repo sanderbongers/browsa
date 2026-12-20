@@ -12,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
@@ -39,7 +38,6 @@ fun BrowserScreen(
     navigator: Navigator,
     cursor: Cursor,
     settings: SettingsStore,
-    keyCounter: KeyCounter?,
     start: StartViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -70,7 +68,6 @@ fun BrowserScreen(
         }
         if (navigator.showingPage) {
             PageChrome(host, navigator, settings, start, onBack)
-            if (keyCounter != null) KeyCount(keyCounter, Modifier.align(Alignment.BottomStart))
         }
     }
 }
