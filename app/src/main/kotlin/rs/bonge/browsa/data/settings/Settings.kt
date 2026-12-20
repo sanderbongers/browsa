@@ -40,6 +40,8 @@ data class Settings(
     val blockAds: Boolean = true,
     val hideCookieBanners: Boolean = true,
     val lastPage: LastPage? = null,
+    /** Whether the tip about the browsing controls has been shown, or is not needed any more. */
+    val controlsTipDone: Boolean = false,
 )
 
 /** Whether [template] can be searched with: a web address with a place for the search terms. */

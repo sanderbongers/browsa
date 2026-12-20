@@ -193,7 +193,7 @@ fun ScreenTitle(
     Text(text, modifier, style = Type.Display, color = Palette.TextPrimary)
 }
 
-/** The line in place of the tiles when there are no bookmarks yet (SPEC 5.1). */
+/** The line in place of a list that is empty. */
 @Composable
 fun EmptyState(
     text: String,

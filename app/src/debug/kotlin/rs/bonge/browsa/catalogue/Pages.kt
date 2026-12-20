@@ -205,7 +205,7 @@ internal fun TilesPage() {
             Box(Modifier.padding(horizontal = Size.Chevron + Space.S4)) {
                 Sample("Lifted, moving") { TileFace("Dumpert", icon, Green, Look.Focused, lifted = true) }
             }
-            Sample("Empty state") { EmptyState("Hold Select on a page to bookmark it.") }
+            Sample("Empty state") { EmptyState("Pages you visit appear here.") }
         }
     }
 }

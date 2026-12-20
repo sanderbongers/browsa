@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import rs.bonge.browsa.R
 import rs.bonge.browsa.data.settings.SettingsStore
@@ -30,6 +32,7 @@ import rs.bonge.browsa.start.StartViewModel
 
 private const val HINT_MS = 2_000L
 private const val NOTICE_MS = 3_000L
+private const val TIP_MS = 6_000L
 
 /** The browsing view of SPEC 5.2 and 5.3: the page, what the app draws over it, and the crash state. */
 @Composable
@@ -114,6 +117,16 @@ private fun PageChrome(
         host.clearNotice()
     }
 
+    // Holding Select is the only way to the controls, so it is told once, unless it was found already.
+    val tipDone by remember(settings) { settings.settings.map { it.controlsTipDone } }.collectAsState(true)
+    val showTip = !tipDone && host.pagesLoaded > 0 && host.pageUrl != null && host.acceptsPageKeys
+    LaunchedEffect(showTip) {
+        if (!showTip) return@LaunchedEffect
+        delay(TIP_MS)
+        settings.setControlsTipDone(true)
+    }
+    LaunchedEffect(navigator.controls) { if (navigator.controls) settings.setControlsTipDone(true) }
+
     val loading = host.progress < 100
     // Under the address overlay they wait, so they take no focus from it.
     val covered = navigator.typing != null
@@ -132,7 +145,9 @@ private fun PageChrome(
             progress = if (loading) host.progress / 100f else null,
             showHint = hint,
             showControls = navigator.controls && host.crashedUrl == null,
-            notice = (bookmarkNotice ?: host.notice)?.let { stringResource(it) } ?: notice,
+            notice =
+                (bookmarkNotice ?: host.notice)?.let { stringResource(it) }
+                    ?: notice ?: if (showTip) stringResource(R.string.controls_tip) else null,
             error = (if (host.crashedUrl != null) PageError.PageCrashed else host.error).takeIf { !covered },
             dialog = dialog,
         ),

@@ -54,7 +54,6 @@ import rs.bonge.browsa.design.Space
 import rs.bonge.browsa.design.components.ActionPanel
 import rs.bonge.browsa.design.components.BookmarkTile
 import rs.bonge.browsa.design.components.DialogPanel
-import rs.bonge.browsa.design.components.EmptyState
 import rs.bonge.browsa.design.components.FieldFace
 import rs.bonge.browsa.design.components.ReturnFocus
 import rs.bonge.browsa.design.components.RowSize
@@ -84,7 +83,7 @@ data class StartState(
     val removing: Int? = null,
     val completedWrite: Int = 0,
     val voiceAvailable: Boolean = true,
-    /** Until the bookmarks are read, so the empty state does not flash when the app opens. */
+    /** Until the bookmarks are read. */
     val loading: Boolean = false,
     /** Another screen or the address overlay is over this one, which then takes no focus. */
     val covered: Boolean = false,
@@ -165,11 +164,7 @@ fun StartScreen(
             TopRow(state, onEvent, search, first)
             // The tile row's own padding leaves room for a focused tile's growth and shadow.
             Spacer(Modifier.height(Size.TileRowTop - TileRowPadding))
-            if (state.continueWith == null && state.bookmarks.isEmpty()) {
-                if (!state.loading && !state.editing) {
-                    EmptyState(stringResource(R.string.no_bookmarks), Modifier.padding(horizontal = Space.S48))
-                }
-            } else {
+            if (state.continueWith != null || state.bookmarks.isNotEmpty()) {
                 Tiles(state, onEvent, first, select, { tileFocus.getOrPut(it) { FocusRequester() } }) { index, rect ->
                     tileBounds[index] = rect
                 }

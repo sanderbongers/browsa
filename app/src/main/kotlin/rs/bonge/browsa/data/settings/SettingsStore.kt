@@ -47,6 +47,8 @@ class SettingsStore(
             it.remove(Keys.LastPageTitle)
         }
 
+    suspend fun setControlsTipDone(done: Boolean) = store.edit { it[Keys.ControlsTipDone] = done }
+
     private fun read(preferences: Preferences): Settings {
         val defaults = Settings()
         val lastUrl = preferences[Keys.LastPageUrl]
@@ -57,6 +59,7 @@ class SettingsStore(
             blockAds = preferences[Keys.BlockAds] ?: defaults.blockAds,
             hideCookieBanners = preferences[Keys.HideCookieBanners] ?: defaults.hideCookieBanners,
             lastPage = lastUrl?.let { LastPage(it, preferences[Keys.LastPageTitle] ?: "") },
+            controlsTipDone = preferences[Keys.ControlsTipDone] ?: defaults.controlsTipDone,
         )
     }
 
@@ -70,6 +73,7 @@ class SettingsStore(
         val HideCookieBanners = booleanPreferencesKey("hideCookieBanners")
         val LastPageUrl = stringPreferencesKey("lastPageUrl")
         val LastPageTitle = stringPreferencesKey("lastPageTitle")
+        val ControlsTipDone = booleanPreferencesKey("controlsTipDone")
     }
 
     companion object {

@@ -287,6 +287,49 @@ class MainActivityTest {
             search().assertIsFocused()
         }
 
+    private fun tip() = compose.onAllNodesWithText("Hold Select for bookmarks and more").fetchSemanticsNodes()
+
+    private fun tipDone() =
+        runBlocking {
+            activity.settings.settings
+                .first()
+                .controlsTipDone
+        }
+
+    private fun openWithTheTipDue(url: String) {
+        ActivityScenario.launch(MainActivity::class.java).onActivity { activity = it }
+        runBlocking { activity.settings.setControlsTipDone(false) }
+        enterAddress(url)
+        waitForPage(url)
+        compose.waitUntil(5_000) { tip().isNotEmpty() }
+    }
+
+    @Test
+    fun tellsOnceHowToOpenTheControls(): Unit =
+        serve().use { server ->
+            val base = "http://127.0.0.1:${server.localPort}"
+            openWithTheTipDue("$base/first")
+            assertTrue(!tipDone())
+            compose.mainClock.advanceTimeBy(6_500)
+            compose.waitUntil(5_000) { tipDone() && tip().isEmpty() }
+            compose.runOnUiThread { page().loadUrl("$base/second") }
+            waitForPage("$base/second")
+            compose.waitForIdle()
+            assertEquals(0, tip().size)
+        }
+
+    @Test
+    fun openingTheControlsEndsTheTip(): Unit =
+        serve().use { server ->
+            openWithTheTipDue("http://127.0.0.1:${server.localPort}/first")
+            holdSelect()
+            compose.onNodeWithContentDescription("Reload").assertExists()
+            compose.waitUntil(5_000) { tipDone() }
+            holdSelect()
+            compose.waitForIdle()
+            assertEquals(0, tip().size)
+        }
+
     private fun tapLoadingLink() {
         val linkReady = AtomicBoolean()
         compose.waitUntil(5_000) {
