@@ -47,7 +47,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
-private const val TOP_HINT = "Press Up again for bookmarks and more"
+private const val TOP_HINT = "Press Up again for the menu"
 
 /**
  * The way from the start screen to a page and back, with the app's own data, so only for an emulator. Its pages do
@@ -308,13 +308,17 @@ class MainActivityTest {
     private fun pressOnPage(
         keyCode: Int,
         holdMs: Long = 0,
+        beforeRelease: () -> Unit = {},
     ) {
         val down = SystemClock.uptimeMillis()
         for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
             InstrumentationRegistry.getInstrumentation().sendKeySync(
                 KeyEvent(down, SystemClock.uptimeMillis(), action, keyCode, 0),
             )
-            if (action == KeyEvent.ACTION_DOWN) SystemClock.sleep(holdMs)
+            if (action == KeyEvent.ACTION_DOWN) {
+                SystemClock.sleep(holdMs)
+                beforeRelease()
+            }
         }
         compose.waitForIdle()
     }
@@ -327,7 +331,7 @@ class MainActivityTest {
         compose.waitUntil(5_000) {
             compose.runOnUiThread { page().rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false }
         }
-        pressOnPage(KeyEvent.KEYCODE_DPAD_UP, holdMs = 2_000)
+        pressOnPage(KeyEvent.KEYCODE_DPAD_UP, holdMs = 2_000) { compose.onNodeWithText(TOP_HINT).assertExists() }
         SystemClock.sleep(300)
         compose.waitForIdle()
         assertTrue(!controlsOpen())
@@ -381,7 +385,7 @@ class MainActivityTest {
             compose.waitUntil(5_000) { controlsOpen() }
         }
 
-    private fun tip() = compose.onAllNodesWithText("Hold Select for bookmarks and more").fetchSemanticsNodes()
+    private fun tip() = compose.onAllNodesWithText("Hold Select for the menu").fetchSemanticsNodes()
 
     private fun tipDone() =
         runBlocking {

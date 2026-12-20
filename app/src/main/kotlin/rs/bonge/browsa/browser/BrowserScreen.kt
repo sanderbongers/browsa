@@ -70,7 +70,7 @@ fun BrowserScreen(
             key(view) { AndroidView(factory = { view }, modifier = Modifier.fillMaxSize().background(Color.Black)) }
         }
         if (navigator.showingPage) {
-            PageChrome(host, navigator, cursor, settings, start, onBack)
+            PageChrome(host, navigator, settings, start, onBack)
         }
     }
 }
@@ -80,7 +80,6 @@ fun BrowserScreen(
 private fun PageChrome(
     host: BrowserHost,
     navigator: Navigator,
-    cursor: Cursor,
     settings: SettingsStore,
     start: StartViewModel,
     onBack: () -> Unit,
@@ -114,16 +113,9 @@ private fun PageChrome(
         host.clearNotice()
     }
 
-    LaunchedEffect(cursor.restingAtTop) {
-        if (!cursor.restingAtTop) return@LaunchedEffect
-        delay(NOTICE_MS)
-        cursor.clearRestingAtTop()
-    }
-
     // Nothing on the page shows the way to the controls, so it is told once, unless it was found already.
     val tipDone by remember(settings) { settings.settings.map { it.controlsTipDone } }.collectAsState(true)
-    val topHint = R.string.controls_top_hint.takeIf { cursor.restingAtTop && host.acceptsPageKeys }
-    val noticeShown = bookmarkNotice ?: host.notice ?: topHint
+    val noticeShown = bookmarkNotice ?: host.notice
     val showTip =
         !tipDone && noticeShown == null && host.pagesLoaded > 0 && host.pageUrl != null && host.acceptsPageKeys
     LaunchedEffect(showTip) {

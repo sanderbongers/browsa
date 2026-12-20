@@ -28,8 +28,8 @@
     <string name="reload">Reload</string>
     <string name="stop">Stop</string>
     <string name="bookmark">Bookmark</string>
-    <string name="controls_tip">Hold Select for bookmarks and more</string>
-    <string name="controls_top_hint">Press Up again for bookmarks and more</string>
+    <string name="controls_tip">Hold Select for the menu</string>
+    <string name="controls_top_hint">Press Up again for the menu</string>
     <string name="bookmarked">Bookmarked</string>
     <string name="bookmark_added">Added to bookmarks</string>
     <string name="bookmark_failed">Couldn’t save bookmark changes</string>
