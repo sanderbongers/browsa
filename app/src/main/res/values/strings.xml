@@ -63,16 +63,15 @@
     <string name="block_ads">Block ads and trackers</string>
     <string name="hide_cookie_banners">Hide cookie banners</string>
     <string name="default_browser">Default browser</string>
-    <string name="default_browser_set">Set</string>
-    <string name="default_browser_not_set">Not set</string>
     <string name="clear_browsing_data">Clear browsing data</string>
     <string name="data_history">History</string>
     <string name="data_cookies">Cookies and site data</string>
     <string name="data_cache">Cache</string>
     <string name="about">About</string>
-    <string name="version">Version</string>
     <string name="licence">Licence</string>
     <string name="licence_mit">MIT</string>
+    <string name="github" translatable="false">GitHub</string>
+    <string name="github_address" translatable="false">github.com/sanderbongers/browsa</string>
     <string name="open_source_licences">Open source licences</string>
     <string name="custom_engine">Custom</string>
 

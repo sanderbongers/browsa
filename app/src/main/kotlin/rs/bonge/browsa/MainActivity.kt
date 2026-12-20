@@ -209,7 +209,7 @@ class MainActivity : ComponentActivity() {
             }
 
             Screen.Settings -> {
-                Settings(settingsModel, navigator.inFront(Screen.Settings), ::clearData)
+                Settings(settingsModel, navigator.inFront(Screen.Settings), ::clearData, ::openPage)
             }
         }
     }

@@ -263,9 +263,9 @@ internal fun SettingsPage() {
             RowFace("Search suggestions", Look.Resting, trailing = { Toggle(on = true) })
             RowFace("Block ads and trackers", Look.Focused, trailing = { Toggle(on = false) })
             RowFace("Hide cookie banners", Look.Focused, trailing = { Toggle(on = true) })
-            RowFace("Default browser", Look.Resting, trailing = { RowValue("Not set", it) })
+            RowFace("Default browser", Look.Resting, trailing = { Toggle(on = false) })
             RowFace("Clear browsing data", Look.Resting, detail = "History, cookies and site data, cache")
-            RowFace("About", Look.Resting, trailing = { RowValue("0.1.0", it) })
+            RowFace("About", Look.Resting)
         }
         Column(Modifier.width(420.dp)) {
             CheckRow("History", checked = true, Look.Resting)

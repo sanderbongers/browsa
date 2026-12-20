@@ -2,31 +2,41 @@ package rs.bonge.browsa.settings
 
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import rs.bonge.browsa.BuildConfig
+import rs.bonge.browsa.R
 import rs.bonge.browsa.data.settings.SearchEngine
+import android.provider.Settings as AndroidSettings
+
+/** Too short for anyone to have seen and declined a dialog. */
+private const val UNSEEN_MS = 1_000L
 
 /**
- * Settings with the stored values. [active] is whether the screen is in front, and [clear] removes the chosen browsing
- * data.
+ * Settings with the stored values. [active] is whether the screen is in front, [clear] removes the chosen browsing
+ * data, and [openPage] leaves Settings for a page.
  */
 @Composable
 fun Settings(
     model: SettingsViewModel,
     active: Boolean,
     clear: suspend (Set<BrowsingData>) -> Unit,
+    openPage: (String) -> Unit,
 ) {
     val stored = model.settings.collectAsStateWithLifecycle().value ?: return
     val works by model.works.collectAsStateWithLifecycle()
@@ -34,11 +44,23 @@ fun Settings(
     var clearing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val roles = LocalContext.current.getSystemService(RoleManager::class.java)
+    val context = LocalContext.current
+    val roles = context.getSystemService(RoleManager::class.java)
     var defaultBrowser by remember { mutableStateOf(roles.isRoleHeld(RoleManager.ROLE_BROWSER)) }
+    val openDefaultApps = {
+        try {
+            context.startActivity(Intent(AndroidSettings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            // A TV without this screen: the role is then set over ADB.
+        }
+    }
+    val github = stringResource(R.string.github_address)
+    var askedAt by remember { mutableLongStateOf(0) }
     val askRole =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             defaultBrowser = roles.isRoleHeld(RoleManager.ROLE_BROWSER)
+            // Once declined for good, the system answers at once without showing its dialog.
+            if (!defaultBrowser && SystemClock.elapsedRealtime() - askedAt < UNSEEN_MS) openDefaultApps()
         }
     // The role can also change in the system's settings while the app is away.
     LifecycleResumeEffect(roles) {
@@ -47,7 +69,14 @@ fun Settings(
     }
 
     BackHandler(enabled = active && panel != null) {
-        if (!clearing) panel = if (panel is SettingsPanel.Licence) SettingsPanel.About else null
+        if (!clearing) {
+            panel =
+                when (panel) {
+                    is SettingsPanel.Licence -> SettingsPanel.Licences
+                    SettingsPanel.Licences -> SettingsPanel.About
+                    else -> null
+                }
+        }
     }
     val engines = SearchEngine.entries.filter { it != SearchEngine.Custom }
     SettingsScreen(
@@ -94,11 +123,15 @@ fun Settings(
                 }
 
                 SettingsEvent.DefaultBrowser -> {
-                    if (!defaultBrowser && roles.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
+                    // An app can ask for the role but not give it up, so turning it off happens in the system's screen.
+                    if (defaultBrowser || !roles.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
+                        openDefaultApps()
+                    } else {
+                        askedAt = SystemClock.elapsedRealtime()
                         try {
                             askRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
                         } catch (_: ActivityNotFoundException) {
-                            // A TV without the system's request screen: the role is then set over ADB.
+                            openDefaultApps()
                         }
                     }
                 }
@@ -140,6 +173,14 @@ fun Settings(
 
                 SettingsEvent.About -> {
                     panel = SettingsPanel.About
+                }
+
+                SettingsEvent.GitHub -> {
+                    openPage("https://$github")
+                }
+
+                SettingsEvent.Licences -> {
+                    panel = SettingsPanel.Licences
                 }
 
                 is SettingsEvent.Licence -> {

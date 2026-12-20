@@ -1,5 +1,6 @@
 package rs.bonge.browsa
 
+import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasText
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Rule
 import org.junit.Test
 
@@ -58,17 +60,34 @@ class SettingsTest {
     }
 
     @Test
-    fun aboutListsTheBundledWorksAndShowsALicenceText() {
+    fun aboutOpensTheBundledLicencesAndBackReturnsStepByStep() {
         openSettings()
         compose.press(Key.DirectionDown, times = 4)
         compose.onNodeWithText("About").assertIsFocused()
         compose.press(Key.DirectionCenter)
-        awaitText("Open source licences")
-        compose.press(Key.DirectionDown, times = 2)
-        compose.onNodeWithText("Inter").assertIsFocused()
+        awaitFocus("GitHub")
+        compose.press(Key.DirectionDown)
+        compose.onNodeWithText("Open source licences").assertIsFocused()
         compose.press(Key.DirectionCenter)
-        awaitText("SIL OPEN FONT LICENSE", substring = true)
+        awaitFocus("Inter")
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        awaitText("Apache License", substring = true)
+
+        back()
+        awaitFocus("Material Symbols")
+        back()
+        awaitFocus("Open source licences")
+        back()
+        awaitFocus("About")
     }
+
+    private fun back() = InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+
+    private fun awaitFocus(text: String) =
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText(text) and isFocused()).fetchSemanticsNodes().isNotEmpty()
+        }
 
     private fun awaitText(
         text: String,

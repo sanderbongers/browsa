@@ -179,6 +179,7 @@ val ScreenSamples =
             SettingsScreen(Settings.copy(panel = SettingsPanel.ClearData()), {})
         },
         ScreenSample("About") { SettingsScreen(Settings.copy(panel = SettingsPanel.About), {}) },
+        ScreenSample("About, licences") { SettingsScreen(Settings.copy(panel = SettingsPanel.Licences), {}) },
     ) +
         PageError.entries.map { error ->
             ScreenSample("Error, ${error.name}") { OverPage(BrowsingState(Page, error = error)) }

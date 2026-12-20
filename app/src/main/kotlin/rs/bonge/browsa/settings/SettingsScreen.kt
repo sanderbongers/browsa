@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -49,9 +50,10 @@ import rs.bonge.browsa.design.Space
 import rs.bonge.browsa.design.Type
 import rs.bonge.browsa.design.components.Checkbox
 import rs.bonge.browsa.design.components.ChosenMark
-import rs.bonge.browsa.design.components.DayHeading
 import rs.bonge.browsa.design.components.DialogPanel
+import rs.bonge.browsa.design.components.Look
 import rs.bonge.browsa.design.components.ReturnFocus
+import rs.bonge.browsa.design.components.RowFace
 import rs.bonge.browsa.design.components.RowValue
 import rs.bonge.browsa.design.components.ScreenTitle
 import rs.bonge.browsa.design.components.Toggle
@@ -95,7 +97,10 @@ sealed interface SettingsPanel {
 
     data object About : SettingsPanel
 
-    /** The licence text of the bundled work at [index] in [SettingsState.licences], over About. */
+    /** The bundled works and their licences, over About. */
+    data object Licences : SettingsPanel
+
+    /** The licence text of the bundled work at [index] in [SettingsState.licences], over the list. */
     data class Licence(
         val index: Int,
         val name: String,
@@ -140,6 +145,11 @@ sealed interface SettingsEvent {
 
     data object About : SettingsEvent
 
+    /** Opens the app's page on GitHub. */
+    data object GitHub : SettingsEvent
+
+    data object Licences : SettingsEvent
+
     data class Licence(
         val index: Int,
     ) : SettingsEvent
@@ -156,12 +166,18 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val rows = remember { SettingsRows() }
-    // The licence last read, where focus returns in About.
-    var readLicence by remember { mutableIntStateOf(-1) }
+    // Where focus returns in About and in the list of licences.
+    var readLicences by remember { mutableStateOf(false) }
+    var readLicence by remember { mutableIntStateOf(0) }
     Box(modifier.fillMaxSize().background(Palette.Background).padding(SafeArea)) {
         when (val panel = state.panel) {
             SettingsPanel.About -> {
-                About(state, onEvent, readLicence)
+                About(state, onEvent, readLicences)
+            }
+
+            SettingsPanel.Licences -> {
+                readLicences = true
+                Licences(state, onEvent, readLicence)
             }
 
             is SettingsPanel.Licence -> {
@@ -170,6 +186,8 @@ fun SettingsScreen(
             }
 
             else -> {
+                readLicences = false
+                readLicence = 0
                 Box(Modifier.inert(panel != null)) { Main(state, onEvent, rows) }
             }
         }
@@ -182,7 +200,7 @@ fun SettingsScreen(
     }
     ReturnFocus(state.panel) {
         when (it) {
-            SettingsPanel.About, is SettingsPanel.Licence -> rows.about
+            SettingsPanel.About, SettingsPanel.Licences, is SettingsPanel.Licence -> rows.about
             is SettingsPanel.ClearData -> rows.clearData
             else -> rows.engine
         }.tryFocus()
@@ -222,18 +240,13 @@ private fun Main(
                 R.string.search_suggestions,
                 state.suggestions,
             ) { onEvent(SettingsEvent.Toggle(Toggleable.Suggestions)) }
+            ToggleRow(R.string.default_browser, state.defaultBrowser) { onEvent(SettingsEvent.DefaultBrowser) }
             if (state.blockingAvailable) {
                 ToggleRow(R.string.block_ads, state.blockAds) { onEvent(SettingsEvent.Toggle(Toggleable.BlockAds)) }
                 ToggleRow(R.string.hide_cookie_banners, state.hideCookieBanners) {
                     onEvent(SettingsEvent.Toggle(Toggleable.HideCookieBanners))
                 }
             }
-            val role = if (state.defaultBrowser) R.string.default_browser_set else R.string.default_browser_not_set
-            TvRow(
-                stringResource(R.string.default_browser),
-                { onEvent(SettingsEvent.DefaultBrowser) },
-                trailing = { RowValue(stringResource(role), it) },
-            )
             TvRow(
                 stringResource(R.string.clear_browsing_data),
                 { onEvent(SettingsEvent.ChooseData) },
@@ -243,7 +256,6 @@ private fun Main(
                 stringResource(R.string.about),
                 { onEvent(SettingsEvent.About) },
                 Modifier.focusRequester(rows.about),
-                trailing = { RowValue(state.version, it) },
             )
         }
     }
@@ -368,55 +380,70 @@ private fun DataRow(
     TvRow(stringResource(title), onClick, modifier, leading = { Checkbox(checked, it) })
 }
 
-/** About: the version, the app's licence and the licences of what it bundles (C10). */
+/** About: the app's name and version, its licence, its address and the licences of what it bundles (C10). */
 @Composable
 private fun About(
+    state: SettingsState,
+    onEvent: (SettingsEvent) -> Unit,
+    readLicences: Boolean,
+) {
+    val first = remember { FocusRequester() }
+    val focused = Modifier.focusRequester(first)
+    Box(Modifier.fillMaxSize()) {
+        ScreenTitle(stringResource(R.string.about))
+        Column(
+            Modifier.width(Size.SettingsColumnWidth).align(Alignment.TopCenter).padding(top = Space.S48 + Space.S16),
+        ) {
+            RowFace(stringResource(R.string.app_name), Look.Resting, trailing = { RowValue(state.version, it) })
+            RowFace(
+                stringResource(R.string.licence),
+                Look.Resting,
+                trailing = { RowValue(stringResource(R.string.licence_mit), it) },
+            )
+            TvRow(
+                stringResource(R.string.github),
+                { onEvent(SettingsEvent.GitHub) },
+                if (readLicences) Modifier else focused,
+                trailing = { RowValue(stringResource(R.string.github_address), it) },
+            )
+            TvRow(
+                stringResource(R.string.open_source_licences),
+                { onEvent(SettingsEvent.Licences) },
+                if (readLicences) focused else Modifier,
+            )
+        }
+    }
+    LaunchedEffect(Unit) { first.focusWhenShown() }
+}
+
+/** The bundled works by name, each with its licence, which Select opens. */
+@Composable
+private fun Licences(
     state: SettingsState,
     onEvent: (SettingsEvent) -> Unit,
     readLicence: Int,
 ) {
     val first = remember { FocusRequester() }
-    // The rows before the licences: version, licence and the heading.
-    val before = 3
-    val read = readLicence.takeIf { it in state.licences.indices }
-    val list = rememberLazyListState(read?.let { it + before } ?: 0)
     Box(Modifier.fillMaxSize()) {
-        ScreenTitle(stringResource(R.string.about))
+        ScreenTitle(stringResource(R.string.open_source_licences))
         LazyColumn(
-            Modifier.width(Size.SettingsColumnWidth).align(Alignment.TopCenter).padding(
-                top =
-                    Space.S48 + Space.S16,
-            ),
-            state = list,
+            Modifier.width(Size.SettingsColumnWidth).align(Alignment.TopCenter).padding(top = Space.S48 + Space.S16),
+            state = rememberLazyListState(readLicence),
         ) {
-            item {
-                TvRow(
-                    stringResource(R.string.version),
-                    {},
-                    if (read == null) Modifier.focusRequester(first) else Modifier,
-                    trailing = { RowValue(state.version, it) },
-                )
-            }
-            item {
-                TvRow(
-                    stringResource(R.string.licence),
-                    {},
-                    trailing = { RowValue(stringResource(R.string.licence_mit), it) },
-                )
-            }
-            item { DayHeading(stringResource(R.string.open_source_licences)) }
             items(state.licences.size) { index ->
                 val (name, licence) = state.licences[index]
                 TvRow(
                     name,
                     { onEvent(SettingsEvent.Licence(index)) },
-                    if (index == read) Modifier.focusRequester(first) else Modifier,
+                    if (index == readLicence) Modifier.focusRequester(first) else Modifier,
                     trailing = { RowValue(licence, it) },
                 )
             }
         }
     }
-    LaunchedEffect(Unit) { first.focusWhenShown() }
+    // The list is read when About first shows, so it can still be empty here.
+    val loaded = state.licences.isNotEmpty()
+    LaunchedEffect(loaded) { if (loaded) first.focusWhenShown() }
 }
 
 /** A licence text to read, which Up and Down scroll. */
