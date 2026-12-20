@@ -89,7 +89,7 @@ If either check fails, don't install it.
 
 - No tabs: links that ask for a new tab open in the same one.
 - No downloads or file uploads, and no camera or microphone for websites.
-- Google may refuse to sign you in, because it blocks its sign-in in apps like this one.
+- Signing in with a Google account may not work, because Google blocks it in browsers based on WebView.
 
 ## Build from source
 
