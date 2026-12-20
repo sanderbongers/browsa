@@ -6,7 +6,7 @@ A web browser for Android TV.
   <a href="docs/screenshots/start.png"><img src="docs/screenshots/start.png" width="49%"
     alt="Start screen with bookmarks for Google, YouTube and Wikipedia"></a>
   <a href="docs/screenshots/browsing.png"><img src="docs/screenshots/browsing.png" width="49%"
-    alt="Bookmark button focused above the Moon photograph on Wikipedia"></a>
+    alt="Bookmark button focused above the Wikipedia article on example.com"></a>
 </p>
 
 ## Features
@@ -14,7 +14,7 @@ A web browser for Android TV.
 - A cursor controlled by the TV remote’s directional pad.
 - Web search and address suggestions from bookmarks and browsing history.
 - Start-screen bookmarks in your preferred order.
-- Page zoom up to 175%, remembered per site.
+- Text size up to 175%, remembered per site.
 - Browsing history grouped by day.
 
 ## Build and install
@@ -37,10 +37,7 @@ then `./gradlew testDebugScreenshotTestDefaultTestSuite` afterward.
 
 ## Screenshot credits
 
-[Moon][moon] by Wikipedia contributors ([CC BY-SA 4.0][text-licence]).
-[FullMoon2010.jpg][photo] by Gregory H. Revera ([CC BY-SA 3.0][photo-licence]).
+[example.com][article] by Wikipedia contributors ([CC BY-SA 4.0][licence]).
 
-[moon]: https://en.wikipedia.org/wiki/Special:PermanentLink/1392345227
-[text-licence]: https://creativecommons.org/licenses/by-sa/4.0/
-[photo]: https://commons.wikimedia.org/wiki/File:FullMoon2010.jpg
-[photo-licence]: https://creativecommons.org/licenses/by-sa/3.0/
+[article]: https://en.wikipedia.org/wiki/Special:PermanentLink/1389912848
+[licence]: https://creativecommons.org/licenses/by-sa/4.0/
