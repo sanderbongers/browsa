@@ -174,6 +174,12 @@ class MainActivity : ComponentActivity() {
                             if (host.pageUrl == null) open?.let { openPage(it.url) } else navigator.showPage()
                         }
 
+                        StartEvent.ClosePage -> {
+                            fromOtherApp = false
+                            host.closePage()
+                            lifecycleScope.launch { settings.clearLastPage() }
+                        }
+
                         is StartEvent.Open -> {
                             openPage(event.site.url)
                         }

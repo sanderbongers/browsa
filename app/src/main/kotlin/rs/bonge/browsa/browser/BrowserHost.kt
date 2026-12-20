@@ -152,7 +152,7 @@ class BrowserHost(
     private var paused = false
     private var iconVisit: IconStore.Visit? = null
 
-    // Its icons can still arrive after the page was closed.
+    // Its icons, or the end of its loading, can still arrive after the page was closed.
     private var pageClosed = false
     private var restoring = false
     private var previousStack: WebBackForwardList? = null
@@ -349,6 +349,7 @@ class BrowserHost(
      */
     fun openHtml(html: String) {
         startPage()
+        pageClosed = false
         webView.loadDataWithBaseURL(DRAWN_PAGE_ORIGIN, html, "text/html", "utf-8", null)
     }
 
@@ -735,7 +736,7 @@ class BrowserHost(
             url: String?,
             isReload: Boolean,
         ) {
-            if (view !== webView) return
+            if (view !== webView || (pageClosed && url != BLANK)) return
             val stack = view.copyBackForwardList()
             val index = stack.currentIndex
             val previous = previousStack
@@ -787,7 +788,7 @@ class BrowserHost(
             val failed = error != null || url == failedUrl
             failedUrl = null
             // A load that failed also finishes, and is not a page to continue with.
-            if (isWebAddress(url) && !failed) {
+            if (isWebAddress(url) && !failed && !pageClosed) {
                 if (pageVisible && url == pageUrl) history.title(url, pageTitle)
                 pagesLoaded++
                 onPageLoaded(url, pageTitle)

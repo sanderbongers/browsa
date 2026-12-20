@@ -94,6 +94,9 @@ val ScreenSamples =
             StartScreen(StartState(Bnr, Bookmarks, voiceAvailable = false), {})
         },
         ScreenSample("Start, bookmark actions") { StartScreen(StartState(Bnr, Bookmarks, actionsFor = 3), {}) },
+        ScreenSample("Start, Continue actions") {
+            StartScreen(StartState(Bnr, Bookmarks, continueActions = true), {})
+        },
         ScreenSample("Start, moving a bookmark") { StartScreen(StartState(Bnr, Bookmarks, moving = 2), {}) },
         ScreenSample("Start, renaming a bookmark") { StartScreen(StartState(Bnr, Bookmarks, renaming = 0), {}) },
         ScreenSample("Page") { OverPage(BrowsingState(Page)) },

@@ -7,7 +7,9 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.luminance
@@ -253,6 +255,62 @@ class BookmarkAcceptanceTest {
         awaitText("My title")
         assertEquals(initial, saved())
     }
+
+    @Test
+    fun holdingContinueOpensAMenuThatCanCloseThePageForGood() {
+        fun lastPage() =
+            runBlocking {
+                activity.settings.settings
+                    .first()
+                    .lastPage
+            }
+        val tile = compose.onNodeWithText("Continue: Previous").requestFocus().assertIsFocused()
+        holdSelect()
+        compose.onNodeWithText("Open").assertIsFocused()
+        back()
+        tile.assertIsFocused()
+        select()
+        waitForPage("/new")
+        back()
+
+        val loaded = compose.onNodeWithText("Continue: Page /new").requestFocus().assertIsFocused()
+        holdSelect()
+        compose.onNodeWithText("Open").assertIsFocused()
+        select()
+        waitForPage("/new")
+        back()
+        loaded.requestFocus().assertIsFocused()
+        holdSelect()
+        compose.onNodeWithText("Open").assertIsFocused()
+        compose.press(Key.DirectionDown)
+        compose.onNodeWithText("Close page").assertIsFocused()
+        select()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Continue", substring = true).fetchSemanticsNodes().isEmpty() &&
+                lastPage() == null
+        }
+        search().assertIsFocused()
+        compose.waitUntil(5_000) {
+            compose.runOnUiThread {
+                activity.window.decorView
+                    .webView()
+                    ?.url
+            } == "about:blank"
+        }
+        assertEquals(null, lastPage())
+        assertEquals(initial, saved())
+        compose.press(Key.DirectionDown)
+        compose.onNodeWithText("First").assertIsFocused()
+        select()
+        waitForPage("/first")
+        back()
+        compose.onNodeWithText("Continue: Page /first").assertExists()
+    }
+
+    private fun View.webView(): WebView? =
+        this as? WebView ?: (this as? ViewGroup)?.let { group ->
+            (0 until group.childCount).firstNotNullOfOrNull { group.getChildAt(it).webView() }
+        }
 
     @Test
     fun downRightAndSelectOpenTheFirstBookmark() {

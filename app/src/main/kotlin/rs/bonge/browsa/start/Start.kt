@@ -20,6 +20,8 @@ import rs.bonge.browsa.design.components.Notice
 import rs.bonge.browsa.sites.Site
 
 private sealed interface Edit {
+    data object ContinueMenu : Edit
+
     data class Menu(
         val index: Int,
     ) : Edit
@@ -65,6 +67,7 @@ fun Start(
             state.copy(
                 bookmarks = tiles,
                 actionsFor = (edit as? Edit.Menu)?.index,
+                continueActions = edit == Edit.ContinueMenu,
                 renaming = (edit as? Edit.Rename)?.index,
                 moving = move?.to,
                 removing = saving?.removing,
@@ -73,7 +76,16 @@ fun Start(
                 if (state.covered || (pending?.write ?: 0) > state.completedWrite) return@StartScreen
                 when (val current = edit) {
                     null -> {
-                        if (event is StartEvent.ShowActions) edit = Edit.Menu(event.bookmark) else onEvent(event)
+                        when (event) {
+                            is StartEvent.ShowActions -> edit = Edit.Menu(event.bookmark)
+                            StartEvent.ShowContinueActions -> edit = Edit.ContinueMenu
+                            else -> onEvent(event)
+                        }
+                    }
+
+                    Edit.ContinueMenu -> {
+                        edit = null
+                        onEvent(event)
                     }
 
                     is Edit.Menu -> {

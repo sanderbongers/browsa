@@ -23,9 +23,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -76,6 +79,8 @@ data class StartState(
     val bookmarks: List<Site> = emptyList(),
     /** The bookmark whose actions panel is open. */
     val actionsFor: Int? = null,
+    /** Whether the actions panel of the Continue tile is open. */
+    val continueActions: Boolean = false,
     /** The bookmark being moved. */
     val moving: Int? = null,
     /** The bookmark being renamed. */
@@ -101,6 +106,11 @@ sealed interface StartEvent {
 
     /** The Continue tile. */
     data object Continue : StartEvent
+
+    data object ShowContinueActions : StartEvent
+
+    /** Closes the page to continue with. */
+    data object ClosePage : StartEvent
 
     data class Open(
         val site: Site,
@@ -147,7 +157,10 @@ fun StartScreen(
     val tileBounds = remember { mutableStateMapOf<Int, Rect>() }
     val actions = state.actionsFor?.takeIf { it in state.bookmarks.indices }
     val anchor = actions?.let { tileBounds[it] }
+    var continueBounds by remember { mutableStateOf<Rect?>(null) }
+    val continueAnchor = continueBounds?.takeIf { state.continueActions && state.continueWith != null }
     val renaming = state.renaming?.takeIf { it in state.bookmarks.indices }
+    var closing by remember { mutableStateOf(false) }
     // A held Select can change focus before its repeats and key-up arrive.
     val select = remember { BookmarkSelect() }
     BoxWithConstraints(
@@ -158,29 +171,52 @@ fun StartScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .inert(anchor != null || renaming != null || state.covered)
+                .inert(anchor != null || continueAnchor != null || renaming != null || state.covered)
                 .padding(top = SafeArea.calculateTopPadding()),
         ) {
             TopRow(state, onEvent, search, first)
             // The tile row's own padding leaves room for a focused tile's growth and shadow.
             Spacer(Modifier.height(Size.TileRowTop - TileRowPadding))
             if (state.continueWith != null || state.bookmarks.isNotEmpty()) {
-                Tiles(state, onEvent, first, select, { tileFocus.getOrPut(it) { FocusRequester() } }) { index, rect ->
-                    tileBounds[index] = rect
-                }
+                Tiles(
+                    state,
+                    onEvent,
+                    first,
+                    select,
+                    focusFor = { tileFocus.getOrPut(it) { FocusRequester() } },
+                    onBounds = { index, rect -> tileBounds[index] = rect },
+                    onContinueBounds = { continueBounds = it },
+                )
             }
         }
+        val density = LocalDensity.current
+
+        // Below the tile and its title, kept inside the safe area.
+        fun below(tile: Rect): Modifier {
+            val x = with(density) { tile.left.toDp() }.coerceAtMost(maxWidth - Size.ActionPanelWidth - Space.S48)
+            return Modifier.offset(x = x, y = with(density) { tile.bottom.toDp() } + Space.S8)
+        }
         if (actions != null && anchor != null) {
-            val density = LocalDensity.current
-            // Below the tile and its title, kept inside the safe area.
-            val x = with(density) { anchor.left.toDp() }.coerceAtMost(maxWidth - Size.ActionPanelWidth - Space.S48)
-            val y = with(density) { anchor.bottom.toDp() } + Space.S8
-            BookmarkActions(actions, state.bookmarks[actions], onEvent, Modifier.offset(x = x, y = y))
+            BookmarkActions(actions, state.bookmarks[actions], onEvent, below(anchor))
+        }
+        if (continueAnchor != null) {
+            ContinueActions(
+                onEvent = {
+                    closing = it == StartEvent.ClosePage
+                    onEvent(it)
+                },
+                below(continueAnchor),
+            )
         }
         if (renaming != null) RenameDialog(renaming, state.bookmarks[renaming], onEvent)
     }
     LaunchedEffect(state.covered) {
         if (!state.covered) search.focusWhenShown()
+    }
+    ReturnFocus(continueAnchor) {
+        // The tile of a closed page is about to go.
+        if (!state.covered && (closing || !first.tryFocus())) search.tryFocus()
+        closing = false
     }
     // A removed bookmark's tile is gone, so focus goes to the search field.
     ReturnFocus((actions ?: renaming ?: state.removing)?.let { state.bookmarks[it] }) { previous ->
@@ -250,6 +286,7 @@ private fun Tiles(
     select: BookmarkSelect,
     focusFor: (Int) -> FocusRequester,
     onBounds: (Int, Rect) -> Unit,
+    onContinueBounds: (Rect) -> Unit,
 ) {
     val moving = state.moving
     val list = rememberLazyListState()
@@ -313,8 +350,16 @@ private fun Tiles(
                     art.tint,
                     smallIcon = art.small,
                     onClick = { onEvent(StartEvent.Continue) },
-                    onLongClick = {},
-                    modifier = Modifier.focusRequester(first),
+                    onLongClick = { onEvent(StartEvent.ShowContinueActions) },
+                    modifier =
+                        Modifier
+                            .onGloballyPositioned { onContinueBounds(it.boundsInRoot()) }
+                            .tellsHolding(
+                                select,
+                                ContinueTile,
+                                onPress = { onEvent(StartEvent.Continue) },
+                                onHold = { onEvent(StartEvent.ShowContinueActions) },
+                            ).focusRequester(first),
                 )
             }
         }
@@ -330,21 +375,12 @@ private fun Tiles(
                 modifier =
                     Modifier
                         .onGloballyPositioned { onBounds(index, it.boundsInRoot()) }
-                        .onPreviewKeyEvent { key ->
-                            val event = key.nativeKeyEvent
-                            if (!event.isSelect() || moving != null) return@onPreviewKeyEvent false
-                            if (key.type == KeyEventType.KeyDown && event.repeatCount == 0) select.pressed = site
-                            if (select.pressed != site) return@onPreviewKeyEvent true
-                            if (event.isLongPress) {
-                                select.held = true
-                                select.pressed = null
-                                onEvent(StartEvent.ShowActions(index))
-                            } else if (key.type == KeyEventType.KeyUp) {
-                                select.pressed = null
-                                if (!event.isCanceled) onEvent(StartEvent.Open(site))
-                            }
-                            true
-                        }.focusRequester(focusFor(index))
+                        .tellsHolding(
+                            select,
+                            site,
+                            onPress = { onEvent(StartEvent.Open(site)) },
+                            onHold = { onEvent(StartEvent.ShowActions(index)) },
+                        ).focusRequester(focusFor(index))
                         .then(
                             if (index == 0 &&
                                 state.continueWith == null
@@ -358,6 +394,55 @@ private fun Tiles(
             )
         }
     }
+}
+
+private data object ContinueTile
+
+/** Opens [tile] when Select is released, or its actions while it is held. A lifted tile takes Select itself. */
+private fun Modifier.tellsHolding(
+    select: BookmarkSelect,
+    tile: Any,
+    onPress: () -> Unit,
+    onHold: () -> Unit,
+) = onPreviewKeyEvent { key ->
+    val event = key.nativeKeyEvent
+    if (!event.isSelect()) return@onPreviewKeyEvent false
+    if (key.type == KeyEventType.KeyDown && event.repeatCount == 0) select.pressed = tile
+    if (select.pressed != tile) return@onPreviewKeyEvent true
+    if (event.isLongPress) {
+        select.held = true
+        select.pressed = null
+        onHold()
+    } else if (key.type == KeyEventType.KeyUp) {
+        select.pressed = null
+        if (!event.isCanceled) onPress()
+    }
+    true
+}
+
+/** The actions panel of the Continue tile. */
+@Composable
+private fun ContinueActions(
+    onEvent: (StartEvent) -> Unit,
+    modifier: Modifier,
+) {
+    val first = remember { FocusRequester() }
+    ActionPanel(modifier) {
+        TvRow(
+            stringResource(R.string.open),
+            onClick = { onEvent(StartEvent.Continue) },
+            modifier = Modifier.focusRequester(first),
+            rowSize = RowSize.Action,
+            icon = painterResource(R.drawable.ic_open_in_new),
+        )
+        TvRow(
+            stringResource(R.string.close_page),
+            onClick = { onEvent(StartEvent.ClosePage) },
+            rowSize = RowSize.Action,
+            icon = painterResource(R.drawable.ic_close),
+        )
+    }
+    LaunchedEffect(Unit) { first.focusWhenShown() }
 }
 
 /** The actions panel, opening below the tile it acts on with Open focused (SPEC 5.6). */
@@ -438,7 +523,7 @@ private fun RenameDialog(
 
 private class BookmarkSelect {
     var held = false
-    var pressed: Site? = null
+    var pressed: Any? = null
     var dropKey: Int? = null
 
     fun consumeRemainder(event: android.view.KeyEvent): Boolean {
