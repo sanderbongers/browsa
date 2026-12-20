@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import rs.bonge.browsa.R
-import rs.bonge.browsa.design.Focus
 import rs.bonge.browsa.design.Palette
 import rs.bonge.browsa.design.Radius
 import rs.bonge.browsa.design.Size
@@ -39,8 +38,8 @@ internal fun secondaryColor(look: Look) =
     if (look == Look.Focused) Palette.OnFocusFill.copy(alpha = 0.7f) else Palette.TextSecondary
 
 /**
- * The three row sizes. A [compact] row has its detail next to the title. In a panel a focused row does not grow
- * ([grows]), so it keeps its margin to the panel's edge.
+ * The three row sizes. A [compact] row has its detail next to the title. A focused row does not grow, so its icon and
+ * text stay in line with the rows around it.
  */
 enum class RowSize(
     val height: Dp,
@@ -48,9 +47,8 @@ enum class RowSize(
     val padding: Dp = Space.S16,
     val gap: Dp = Space.S16,
     val compact: Boolean = false,
-    val grows: Boolean = false,
 ) {
-    List(Size.ListRowHeight, Size.ListRowIcon, grows = true),
+    List(Size.ListRowHeight, Size.ListRowIcon),
 
     /** Padded as the address field, so icons and titles line up with what is typed. */
     Suggestion(Size.SuggestionRowHeight, Size.SuggestionIcon, Space.S16 + Space.S4, Space.S12, compact = true),
@@ -110,7 +108,6 @@ fun RowFace(
 ) {
     Row(
         modifier
-            .focusScale(look, if (rowSize.grows) Focus.BUTTON_SCALE else 1f)
             .alpha(if (look == Look.Disabled) DISABLED_ALPHA else 1f)
             .fillMaxWidth()
             .height(rowSize.height)
@@ -130,10 +127,14 @@ fun RowFace(
             )
         }
         if (rowSize.compact) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Space.S12)) {
-                RowTitle(title, look, Modifier.weight(1f, fill = false).alignByBaseline())
+            Row(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(Space.S12),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RowTitle(title, look, Modifier.weight(1f, fill = false))
                 if (detail != null) {
-                    RowDetail(detail, look, Modifier.widthIn(max = Size.SuggestionDetailWidth).alignByBaseline())
+                    RowDetail(detail, look, Modifier.widthIn(max = Size.SuggestionDetailWidth))
                 }
             }
         } else {

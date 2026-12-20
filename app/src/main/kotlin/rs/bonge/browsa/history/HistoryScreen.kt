@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -141,7 +142,8 @@ private fun Entries(
 ) {
     val firstVisit = state.days.firstNotNullOfOrNull { it.visits.firstOrNull() }?.id
     LazyColumn(
-        Modifier.width(Size.HistoryColumnWidth),
+        // Out by the rows' padding, so icons and headings line up with the screen title.
+        Modifier.offset(x = -Space.S16).width(Size.HistoryColumnWidth),
         contentPadding = PaddingValues(vertical = Space.S16),
     ) {
         state.days.forEach { day ->
