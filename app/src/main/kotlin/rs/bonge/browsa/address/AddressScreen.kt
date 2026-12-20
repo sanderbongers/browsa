@@ -90,6 +90,15 @@ fun AddressScreen(
             Modifier.padding(top = top)
         }
     val alignment = if (fromStart) Alignment.TopStart else Alignment.TopCenter
+    val voiceButton = @Composable {
+        TvIconButton(
+            R.drawable.ic_mic,
+            stringResource(R.string.voice),
+            onClick = { onEvent(AddressEvent.Voice) },
+            modifier = Modifier.focusRequester(mic),
+            size = Size.VoiceButton,
+        )
+    }
     Box(modifier.fillMaxSize().then(inset), contentAlignment = alignment) {
         AddressOverlay(
             fieldWidth = size.width,
@@ -109,17 +118,7 @@ fun AddressScreen(
                     onKeyboardAction = { onEvent(AddressEvent.Submit) },
                 )
             },
-            voice = {
-                if (state.voiceAvailable) {
-                    TvIconButton(
-                        R.drawable.ic_mic,
-                        stringResource(R.string.voice),
-                        onClick = { onEvent(AddressEvent.Voice) },
-                        modifier = Modifier.focusRequester(mic),
-                        size = Size.VoiceButton,
-                    )
-                }
-            },
+            voice = if (state.voiceAvailable) voiceButton else null,
         ) {
             val heard = state.listening
             if (heard != null) {

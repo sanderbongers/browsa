@@ -44,27 +44,28 @@ import rs.bonge.browsa.design.Type
 fun Modifier.material(shape: Shape): Modifier = clip(shape).background(Palette.Surface.copy(alpha = Material.ALPHA))
 
 /**
- * The address and search overlay: the field with the voice button to its right, and the suggestions or the listening
- * state below (SPEC 5.4, 5.5).
+ * The address and search overlay: the field, with the voice button to its right if there is one, and the suggestions
+ * or the listening state below.
  */
 @Composable
 fun AddressOverlay(
     field: @Composable () -> Unit,
-    voice: @Composable () -> Unit,
+    voice: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     fieldWidth: Dp = Size.AddressField.width,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val voiceWidth = if (voice == null) 0.dp else Size.VoiceButtonGap + Size.VoiceButton
     Column(
         modifier
-            .width(fieldWidth + Size.VoiceButtonGap + Size.VoiceButton + Space.S16 * 2)
+            .width(fieldWidth + voiceWidth + Space.S16 * 2)
             .material(Radius.Panel)
             .padding(Space.S16),
         verticalArrangement = Arrangement.spacedBy(Space.S8),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(Size.VoiceButtonGap)) {
             field()
-            voice()
+            if (voice != null) voice()
         }
         content()
     }
