@@ -1,4 +1,4 @@
-# Browsa
+# <img src=".github/images/icon.svg" width="32" height="32" alt=""> Browsa
 
 A web browser for Android TV.
 
