@@ -10,36 +10,37 @@ A web browser for Android TV.
       Keep your bookmarks on the start screen, in your preferred order.
     </td>
     <td width="50%" valign="top">
-      <a href="docs/screenshots/cursor.png"><img src="docs/screenshots/cursor.png"
-        alt="Cursor on a link in the Wikipedia article on example.com"></a><br>
-      Move the cursor with the remote’s directional pad.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
       <a href="docs/screenshots/controls.png"><img src="docs/screenshots/controls.png"
         alt="Bookmark button focused above the Wikipedia article on example.com"></a><br>
       Hold Select on a page for bookmarks and the other controls.
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <a href="docs/screenshots/address.png"><img src="docs/screenshots/address.png"
         alt="Two suggestions for “exa” above the on-screen keyboard"></a><br>
       Search the web, or pick a suggestion from your bookmarks and history.
     </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="docs/screenshots/text-size.png"><img src="docs/screenshots/text-size.png"
-        alt="Text size menu with 150% chosen over a Wikipedia article"></a><br>
-      Enlarge the text up to 175%, remembered per site.
-    </td>
     <td width="50%" valign="top">
       <a href="docs/screenshots/history.png"><img src="docs/screenshots/history.png"
         alt="Visited sites under Today, Yesterday and Friday 18 December"></a><br>
-      Find earlier pages by day.
+      Reopen a page you visited earlier.
     </td>
   </tr>
 </table>
+
+## Features
+
+- Move a cursor over the page with the remote’s directional pad, and scroll by moving it to the edge of the screen.
+- Open the controls by holding Select, or by pressing Up at the top of a page. Press Down to close them.
+- Add bookmarks to the start screen, and move, rename or remove them there.
+- Pick up the last page where you left it.
+- Search with DuckDuckGo, Google, Kagi or an engine of your own, with optional search suggestions.
+- Get suggestions from your bookmarks and history as you type.
+- Enlarge the text on a page up to 175%, remembered per site.
+- See the pages you visited by day, and remove one or all of them.
+- Clear your history, cookies and cache.
+- Make Browsa the default browser, so links from other apps open in it.
 
 ## Build and install
 
