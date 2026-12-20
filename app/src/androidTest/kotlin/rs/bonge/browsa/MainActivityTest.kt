@@ -47,6 +47,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
+private const val TOP_HINT = "Press Up again for bookmarks and more"
+
 /**
  * The way from the start screen to a page and back, with the app's own data, so only for an emulator. Its pages do
  * not depend on the network: a port nothing listens on, or a server in the test.
@@ -338,6 +340,8 @@ class MainActivityTest {
             openFromStart(url)
             waitForPage(url)
             holdUpToTheTop()
+            compose.onNodeWithText(TOP_HINT).assertExists()
+            compose.waitUntil(5_000) { compose.onAllNodesWithText(TOP_HINT).fetchSemanticsNodes().isEmpty() }
 
             javascript("scrollTo(0, 2000)")
             compose.waitUntil(5_000) { compose.runOnUiThread { page().canScrollVertically(-1) } }
@@ -345,6 +349,7 @@ class MainActivityTest {
             SystemClock.sleep(300)
             compose.waitForIdle()
             assertTrue(!controlsOpen())
+            compose.onNodeWithText(TOP_HINT).assertDoesNotExist()
 
             javascript("scrollTo(0, 0)")
             compose.waitUntil(5_000) { !compose.runOnUiThread { page().canScrollVertically(-1) } }

@@ -6,19 +6,27 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import rs.bonge.browsa.design.CursorStyle
+import rs.bonge.browsa.design.Motion
 import rs.bonge.browsa.design.Palette
 
 private const val STEP_DP = 8f
@@ -26,6 +34,7 @@ private const val EDGE_DP = 24f
 private const val SCROLL_STEP_DP = 80f
 private const val HOLD_DELAY_MS = 400L
 private const val RAMP_MS = 600f
+private const val HIDE_DELAY_MS = 3_000L
 
 // Speeds in dp per millisecond: 24 and 40 dp per frame at 60 Hz once the ramp ends.
 private const val MOVE_START_SPEED = 0.36f
@@ -62,13 +71,24 @@ class Cursor(
     var position by mutableStateOf(Offset.Unspecified)
         private set
 
-    private var held: Direction? = null
+    /** Counts the presses that work the pointer, each of which shows it again. */
+    var uses by mutableIntStateOf(0)
+        private set
+    val moving get() = held != null
+
+    /** Whether Up was just released at the top, so that pressing it again calls [onPastTop]. */
+    var restingAtTop by mutableStateOf(false)
+        private set
+
+    private var held by mutableStateOf<Direction?>(null)
     private var heldSince = 0L
     private var lastFrame = 0L
     private val frame = Choreographer.FrameCallback(::onFrame)
 
     /** Puts the pointer in the middle of the page. */
     fun reset() {
+        uses++
+        restingAtTop = false
         release()
         position = if (host.webView.width > 0) centre() else Offset.Unspecified
     }
@@ -77,8 +97,16 @@ class Cursor(
     fun handle(event: KeyEvent): Boolean {
         val direction = Direction.of(event.keyCode) ?: return false
         when (event.action) {
-            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) press(direction, event.downTime)
-            KeyEvent.ACTION_UP -> if (direction == held) release()
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount == 0) press(direction, event.downTime)
+            }
+
+            KeyEvent.ACTION_UP -> {
+                if (direction == held) {
+                    release()
+                    if (direction == Direction.Up) ifAtTop { restingAtTop = true }
+                }
+            }
         }
         return true
     }
@@ -89,7 +117,13 @@ class Cursor(
         Choreographer.getInstance().removeFrameCallback(frame)
     }
 
+    fun clearRestingAtTop() {
+        restingAtTop = false
+    }
+
     fun tap() {
+        uses++
+        restingAtTop = false
         val at = current()
         val time = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
@@ -103,27 +137,32 @@ class Cursor(
         direction: Direction,
         time: Long,
     ) {
+        uses++
+        restingAtTop = false
         held = direction
         heldSince = time
         lastFrame = time
         // A new press only, so holding Up to the top of the page stops there.
-        if (direction == Direction.Up && current().y <= 0f) checkPastTop()
+        if (direction == Direction.Up) {
+            ifAtTop {
+                release()
+                onPastTop()
+            }
+        }
         move(direction, STEP_DP * density, SCROLL_STEP_DP * density)
         Choreographer.getInstance().removeFrameCallback(frame)
         Choreographer.getInstance().postFrameCallback(frame)
     }
 
-    private fun checkPastTop() {
+    /** Runs [action] if the pointer is at the top edge and nothing there can scroll further up. */
+    private fun ifAtTop(action: () -> Unit) {
         val view = host.webView
-        if (view.width == 0 || view.canScrollVertically(-1)) return
+        if (current().y > 0f || view.width == 0 || view.canScrollVertically(-1)) return
         // A reply after the page moved on is for a press that no longer counts.
-        val press = heldSince
+        val use = uses
         view.evaluateJavascript("$SCROLLED_AT(${current().x / view.width})") { scrolled ->
-            val stillThere = view === host.webView && heldSince == press && current().y <= 0f
-            if (scrolled == "false" && stillThere && host.acceptsPageKeys && !view.keyboardShowing) {
-                release()
-                onPastTop()
-            }
+            val stillThere = view === host.webView && uses == use && current().y <= 0f
+            if (scrolled == "false" && stillThere && host.acceptsPageKeys && !view.keyboardShowing) action()
         }
     }
 
@@ -257,14 +296,29 @@ private fun pointerEvent(
     )
 }
 
-/** Draws the cursor's pointer: a ring with a dark halo, so it shows on light and dark pages. */
+/**
+ * Draws the cursor's pointer: a ring with a dark halo, so it shows on light and dark pages. It fades when it has not been
+ * used for a while.
+ */
 @Composable
 fun CursorPointer(
     cursor: Cursor,
     modifier: Modifier = Modifier,
 ) {
+    var shown by remember { mutableStateOf(true) }
+    LaunchedEffect(cursor.uses, cursor.moving) {
+        shown = true
+        if (cursor.moving) return@LaunchedEffect
+        delay(HIDE_DELAY_MS)
+        shown = false
+    }
+    val alpha by animateFloatAsState(
+        if (shown) 1f else 0f,
+        if (shown) snap() else Motion.cursorFade(),
+        label = "pointer",
+    )
     Spacer(
-        modifier.fillMaxSize().drawBehind {
+        modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }.drawBehind {
             val at = cursor.position
             if (!at.isSpecified) return@drawBehind
             // The ring's outer edge, outline included, is CursorStyle.Ring across.
