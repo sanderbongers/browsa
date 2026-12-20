@@ -135,6 +135,7 @@ val ScreenSamples =
                             Suggestion.Search("bnr podcast"),
                             Suggestion.Search("bnr live"),
                             Suggestion.Search("bnr nieuwsradio frequentie"),
+                            Suggestion.Page(Long),
                         ),
                     ),
                     {},

@@ -121,7 +121,6 @@ class AddressViewModel
         )
     }
 
-/** Up to six rows, of which four stay above Gboard (SPEC 5.4). */
-const val MAX_SUGGESTIONS = 6
+const val MAX_SUGGESTIONS = 8
 
 private const val TYPING_PAUSE_MS = 200L

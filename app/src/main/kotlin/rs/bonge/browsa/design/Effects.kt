@@ -31,6 +31,9 @@ object CursorStyle {
 /** The material of SPEC 6.7: the surface colour at 92% over the page, without blur. */
 object Material {
     const val ALPHA = 0.92f
+
+    /** Behind a list that is read over a page. */
+    const val LIST_ALPHA = 0.97f
 }
 
 /** The motion of SPEC 6.8. Callers make changes instant when the system's animation scale is 0. */

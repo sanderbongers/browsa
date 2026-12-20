@@ -118,13 +118,13 @@ class AddressViewModelTest {
         }
 
     @Test
-    fun showsAtMostSixRows() =
+    fun showsAtMostEightRows() =
         runTest {
-            repeat(8) { bookmarks.add("https://nos.nl/$it", "NOS $it", 1) }
+            repeat(10) { bookmarks.add("https://nos.nl/$it", "NOS $it", 1) }
             val model = viewModel(settings())
             model.type("nos")
             assertEquals(
-                6,
+                8,
                 model.state
                     .first { it.suggestions.isNotEmpty() }
                     .suggestions.size,

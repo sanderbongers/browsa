@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,19 +38,24 @@ import rs.bonge.browsa.design.Type
 internal fun secondaryColor(look: Look) =
     if (look == Look.Focused) Palette.OnFocusFill.copy(alpha = 0.7f) else Palette.TextSecondary
 
-/** The three row sizes of SPEC 6.5. */
+/** The three row sizes. A [compact] row has its detail next to the title, and does not grow while focused. */
 enum class RowSize(
     val height: Dp,
     val icon: Dp,
+    val padding: Dp = Space.S16,
+    val gap: Dp = Space.S16,
+    val compact: Boolean = false,
 ) {
     List(Size.ListRowHeight, Size.ListRowIcon),
-    Suggestion(Size.SuggestionRowHeight, Size.SuggestionIcon),
-    Action(Size.ActionRowHeight, Size.SuggestionIcon),
+
+    /** Padded as the address field, so icons and titles line up with what is typed. */
+    Suggestion(Size.SuggestionRowHeight, Size.SuggestionIcon, Space.S16 + Space.S4, Space.S12, compact = true),
+    Action(Size.ActionRowHeight, Size.ActionIcon),
 }
 
 /**
  * A row in a list, a menu or the suggestions: an optional [leading] element such as a checkbox, an optional icon, a
- * title with an optional detail below it, and an optional [trailing] element such as a value or a toggle.
+ * title with an optional detail, and an optional [trailing] element such as a value or a toggle.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -100,14 +106,14 @@ fun RowFace(
 ) {
     Row(
         modifier
-            .focusScale(look, Focus.BUTTON_SCALE)
+            .focusScale(look, if (rowSize.compact) 1f else Focus.BUTTON_SCALE)
             .alpha(if (look == Look.Disabled) DISABLED_ALPHA else 1f)
             .fillMaxWidth()
             .height(rowSize.height)
             .clip(Radius.Tile)
             .background(if (look == Look.Focused) Palette.FocusFill else Color.Transparent)
-            .padding(horizontal = Space.S16),
-        horizontalArrangement = Arrangement.spacedBy(Space.S16),
+            .padding(horizontal = rowSize.padding),
+        horizontalArrangement = Arrangement.spacedBy(rowSize.gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) leading(look)
@@ -119,26 +125,55 @@ fun RowFace(
                 tint = if (tintIcon) contentColor(look) else Color.Unspecified,
             )
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = Type.Body,
-                color = contentColor(look),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (detail != null) {
-                Text(
-                    detail,
-                    style = Type.Caption,
-                    color = secondaryColor(look),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        if (rowSize.compact) {
+            Row(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(Space.S12),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RowTitle(title, look, Modifier.weight(1f, fill = false))
+                if (detail != null) RowDetail(detail, look, Modifier.widthIn(max = Size.SuggestionDetailWidth))
+            }
+        } else {
+            Column(Modifier.weight(1f)) {
+                RowTitle(title, look)
+                if (detail != null) RowDetail(detail, look)
             }
         }
         if (trailing != null) trailing(look)
     }
+}
+
+@Composable
+private fun RowTitle(
+    text: String,
+    look: Look,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text,
+        modifier,
+        style = Type.Body,
+        color = contentColor(look),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun RowDetail(
+    text: String,
+    look: Look,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text,
+        modifier,
+        style = Type.Caption,
+        color = secondaryColor(look),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** A value at the end of a settings row, such as the chosen search engine. */
