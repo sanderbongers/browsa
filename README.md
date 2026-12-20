@@ -59,6 +59,9 @@ Run the same checks and release build as CI with `./gradlew check assembleReleas
 To check a UI change locally, run `./gradlew updateDebugScreenshotTestDefaultTestSuite` before editing,
 then `./gradlew testDebugScreenshotTestDefaultTestSuite` afterward.
 
+After changing what happens at startup, run `./gradlew generateBaselineProfile` with one emulator connected and commit
+the result. Android uses this profile to start the app faster.
+
 ## Screenshot credits
 
 [example.com][article] by Wikipedia contributors ([CC BY-SA 4.0][licence]).

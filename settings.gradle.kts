@@ -29,3 +29,4 @@ dependencyResolutionManagement {
 rootProject.name = "browsa"
 
 include(":app")
+include(":baselineprofile")

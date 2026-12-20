@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.aboutlibraries)
     alias(libs.plugins.android.application)
+    alias(libs.plugins.baselineprofile)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
@@ -81,10 +82,13 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.palette)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.room3.runtime)
     implementation(libs.androidx.tv.material)
     implementation(libs.androidx.webkit)
     implementation(libs.hilt.android)
+
+    baselineProfile(project(":baselineprofile"))
 
     ksp(libs.hilt.compiler)
     ksp(libs.androidx.room3.compiler)
