@@ -42,10 +42,59 @@ A web browser for Android TV.
 - Clear your history, cookies and cache.
 - Make Browsa the default browser, so links from other apps open in it.
 
-## Build and install
+## Requirements
+
+- Android 12 or newer. Browsa 0.1.0 is a pre-release.
+- A computer with [`adb`](https://developer.android.com/tools/adb) on the same network as the TV.
+- **Wireless debugging** turned on. To show **Developer options**, select **Android TV OS build** seven times in
+  **Settings > System > About**.
+
+## Install
+
+1. Download `browsa-0.1.0.apk` and its `.sha256` file from
+   [Releases](https://github.com/sanderbongers/browsa/releases), and [verify them](#verify-the-download).
+2. Pair with the TV and connect, using the address, ports and code on the TV's
+   **Settings > System > Developer options > Wireless debugging** screen:
+
+   ```sh
+   adb pair <tv-ip>:<pairing-port>
+   adb connect <tv-ip>:<connection-port>
+   ```
+
+3. Install Browsa, then open it from the TV's app list:
+
+   ```sh
+   adb install -r browsa-0.1.0.apk
+   ```
+
+Browsa doesn't update itself. To update, download the new version and install it over the old one in the same way.
+
+### Verify the download
+
+```sh
+shasum -a 256 -c browsa-0.1.0.apk.sha256
+apksigner verify --print-certs browsa-0.1.0.apk
+```
+
+The first should end in `OK`. The second (from the Android SDK Build-Tools) must show:
+
+```text
+Signer #1 certificate DN: CN=Browsa
+Signer #1 certificate SHA-256 digest: 2077cb5c45e95a3c7a22d7b694c78d9364f0ce161f170ff45de0e59603708801
+```
+
+If either check fails, don't install it.
+
+## Known limitations
+
+- No tabs: links that ask for a new tab open in the same one.
+- No downloads or file uploads, and no camera or microphone for websites.
+- Google may refuse to sign you in, because it blocks its sign-in in apps like this one.
+
+## Build from source
 
 Use JDK 25 and the Android SDK (Platform 37.2, Build Tools 36.0.0 and Platform Tools).
-Connect an Android TV device or emulator running Android 14 or newer via [ADB](https://developer.android.com/tools/adb).
+Connect an Android TV device or emulator running Android 12 or newer via [ADB](https://developer.android.com/tools/adb).
 From the repository root, run
 
 ```sh
@@ -63,9 +112,9 @@ then `./gradlew testDebugScreenshotTestDefaultTestSuite` afterward.
 After changing what happens at startup, run `./gradlew generateBaselineProfile` with one emulator connected and commit
 the result. Android uses this profile to start the app faster.
 
-## Screenshot credits
+## License
 
-[example.com][article] by Wikipedia contributors ([CC BY-SA 4.0][licence]).
+[MIT](LICENSE). The screenshots show [example.com][article] by Wikipedia contributors ([CC BY-SA 4.0][licence]).
 
 [article]: https://en.wikipedia.org/wiki/Special:PermanentLink/1389912848
 [licence]: https://creativecommons.org/licenses/by-sa/4.0/
