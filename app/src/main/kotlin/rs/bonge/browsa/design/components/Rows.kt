@@ -130,13 +130,11 @@ fun RowFace(
             )
         }
         if (rowSize.compact) {
-            Row(
-                Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(Space.S12),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RowTitle(title, look, Modifier.weight(1f, fill = false))
-                if (detail != null) RowDetail(detail, look, Modifier.widthIn(max = Size.SuggestionDetailWidth))
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Space.S12)) {
+                RowTitle(title, look, Modifier.weight(1f, fill = false).alignByBaseline())
+                if (detail != null) {
+                    RowDetail(detail, look, Modifier.widthIn(max = Size.SuggestionDetailWidth).alignByBaseline())
+                }
             }
         } else {
             Column(Modifier.weight(1f)) {

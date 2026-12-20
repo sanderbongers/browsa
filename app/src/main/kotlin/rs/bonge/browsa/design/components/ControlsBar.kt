@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -89,7 +90,8 @@ fun BarAddressFace(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(Size.BarIcon), tint = if (tintIcon) contentColor(look) else Color.Unspecified)
-        Column(Modifier.widthIn(max = Size.BarTitleWidth)) {
+        // The line heights leave more room above the title than below the domain.
+        Column(Modifier.offset(y = -Size.BarTitleLift).widthIn(max = Size.BarTitleWidth)) {
             Text(
                 title,
                 style = Type.Headline,

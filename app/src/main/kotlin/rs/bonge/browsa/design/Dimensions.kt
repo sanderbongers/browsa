@@ -45,6 +45,7 @@ object Size {
     val BarAddressHeight = 48.dp
     val BarIcon = 32.dp
     val BarTitleWidth = 360.dp
+    val BarTitleLift = 1.dp
     val BarButtonGap = 8.dp
     val AddressField = DpSize(540.dp, 48.dp)
     val SuggestionRowHeight = 32.dp
