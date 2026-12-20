@@ -556,7 +556,7 @@ class MainActivityTest {
                 awaitHiddenPage("$base/second")
                 confirmClear()
                 compose.waitUntil(5_000) {
-                    compose.onAllNodesWithText("Pages you visit appear here.").fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodesWithText("No history").fetchSemanticsNodes().isNotEmpty()
                 }
                 back()
                 waitForPage("$base/second")

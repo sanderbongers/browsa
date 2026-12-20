@@ -55,7 +55,7 @@
     <string name="history_read_failed">Couldn’t load history</string>
     <string name="clear">Clear</string>
     <string name="cancel">Cancel</string>
-    <string name="no_history">Pages you visit appear here.</string>
+    <string name="no_history">No history</string>
 
     <!-- Settings (SPEC 5.8) -->
     <string name="search_engine">Search engine</string>
@@ -66,7 +66,6 @@
     <string name="default_browser_set">Set</string>
     <string name="default_browser_not_set">Not set</string>
     <string name="clear_browsing_data">Clear browsing data</string>
-    <string name="clear_browsing_data_text">Choose what to remove from this TV.</string>
     <string name="data_history">History</string>
     <string name="data_cookies">Cookies and site data</string>
     <string name="data_cache">Cache</string>

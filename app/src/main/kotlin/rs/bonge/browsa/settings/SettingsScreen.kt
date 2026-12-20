@@ -333,7 +333,7 @@ private fun ClearData(
     Scrim {
         DialogPanel(
             stringResource(R.string.clear_browsing_data),
-            stringResource(R.string.clear_browsing_data_text),
+            text = null,
             field = {
                 Column {
                     DataRow(R.string.data_history, panel.history, Modifier.focusRequester(first)) {

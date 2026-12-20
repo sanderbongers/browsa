@@ -336,10 +336,10 @@ class PageRequestsTest {
         compose.press(Key.DirectionCenter)
         compose.onNodeWithText("Clear browsing data").requestFocus()
         compose.press(Key.DirectionCenter)
-        awaitText("Choose what to remove from this TV.")
+        awaitText("Cookies and site data")
         compose.onNodeWithText("Clear").requestFocus()
         compose.press(Key.DirectionCenter)
-        awaitGone("Choose what to remove from this TV.")
+        awaitGone("Cookies and site data")
         back()
 
         compose.waitUntil(5_000) {
