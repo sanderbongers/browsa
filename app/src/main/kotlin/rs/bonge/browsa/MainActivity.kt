@@ -351,8 +351,9 @@ class MainActivity : ComponentActivity() {
     // With the controls open, only holding Select is taken, which closes them, as Down does in the bar itself.
     // Keys arrive here before the keyboard app while it is hidden (PageWebView). While it shows, the page gets them.
     private fun handlePageKey(event: KeyEvent): Boolean {
-        // A page shown full screen gets no D-pad keys of its own.
+        // A page shown full screen gets no D-pad keys of its own. Select plays or pauses its video.
         if (host.fullScreen != null) {
+            if (event.isSelect() && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) host.toggleVideo()
             return event.isSelect() || event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
         }
         if (navigator.controls && event.isSelect()) return selectKey.handle(event, onPage = false)

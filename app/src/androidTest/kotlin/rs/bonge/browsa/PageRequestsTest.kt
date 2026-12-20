@@ -3,6 +3,7 @@ package rs.bonge.browsa
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
@@ -100,6 +101,32 @@ class PageRequestsTest {
                         "document.onfullscreenchange = () =>" +
                         " document.title = document.fullscreenElement ? 'On' : 'Off'" +
                         "</script>",
+                )
+            }
+
+            "/video" -> {
+                page(
+                    "<div id=player style='position:fixed;inset:0' onclick='this.requestFullscreen()'>" +
+                        "<video width=10></video><div id=host></div></div>" +
+                        "<canvas id=canvas></canvas><script>" +
+                        "const video = document.createElement('video');" +
+                        "video.muted = video.autoplay = true; video.width = 600;" +
+                        "host.attachShadow({ mode: 'open' }).append(video);" +
+                        "const pen = canvas.getContext('2d');" +
+                        "setInterval(() => pen.fillRect(Math.random() * 99, 0, 9, 9), 50);" +
+                        "video.srcObject = canvas.captureStream();" +
+                        "const tell = () => document.title =" +
+                        " (document.fullscreenElement ? 'Full ' : 'Page ') + (video.paused ? 'paused' : 'playing');" +
+                        "video.onplay = video.onpause = document.onfullscreenchange = tell" +
+                        "</script>",
+                )
+            }
+
+            "/framed" -> {
+                page(
+                    "<iframe src='/video' allow='fullscreen; autoplay' style='position:fixed;inset:0;" +
+                        "width:100%;height:100%'></iframe><script>" +
+                        "setInterval(() => document.title = frames[0].document.title, 50)</script>",
                 )
             }
 
@@ -213,6 +240,39 @@ class PageRequestsTest {
         assertEquals("$base/full", compose.runOnUiThread { page().url })
         assertEquals(View.VISIBLE, page().visibility)
     }
+
+    private fun awaitScreenKeptOn(on: Boolean) =
+        compose.waitUntil(10_000) {
+            val output =
+                InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys window")
+            val held = ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
+            Regex("mHoldScreenWindow=Window.*rs\\.bonge\\.browsa").containsMatchIn(held) == on
+        }
+
+    private fun selectPlaysAndPausesFullScreen(url: String) {
+        open(url)
+        awaitTitle("Page playing")
+        compose.waitUntil(5_000) { page().isFocused }
+        pressSelect()
+        awaitTitle("Full playing")
+        awaitScreenKeptOn(true)
+        pressSelect()
+        awaitTitle("Full paused")
+        awaitScreenKeptOn(false)
+        pressSelect()
+        awaitTitle("Full playing")
+        back()
+        awaitTitle("Page playing")
+        // What full screen held is let go of a moment later.
+        SystemClock.sleep(2_000)
+        awaitScreenKeptOn(true)
+    }
+
+    @Test
+    fun selectPlaysAndPausesAVideoShownFullScreen() = selectPlaysAndPausesFullScreen("$base/video")
+
+    @Test
+    fun selectPlaysAndPausesAVideoShownFullScreenFromAFrame() = selectPlaysAndPausesFullScreen("$base/framed")
 
     @Test
     fun aDownloadShowsANoticeAndNothingElse() {

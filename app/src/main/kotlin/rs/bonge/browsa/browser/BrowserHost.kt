@@ -53,6 +53,7 @@ private const val BLANK = "about:blank"
 // A reserved name (RFC 2606) that no real site has: WebView reports drawn pages under it.
 private const val DRAWN_PAGE_ORIGIN = "https://browsa.invalid/"
 private const val PAUSE_MEDIA = "window.browsaPauseMedia && browsaPauseMedia()"
+private const val TOGGLE_VIDEO = "window.browsaToggleVideo && browsaToggleVideo()"
 private const val MAX_SAVED_STATE = 256 * 1024
 private const val KEY_PAGE = "page"
 private const val KEY_FIRST = "firstHistoryIndex"
@@ -263,11 +264,29 @@ class BrowserHost(
         pending?.invoke(ok, values)
     }
 
+    /** Plays or pauses the video shown full screen. */
+    fun toggleVideo() = webView.evaluateJavascript(TOGGLE_VIDEO, null)
+
     fun leaveFullScreen() {
         val callback = fullScreenCallback
+        endFullScreen()
+        callback?.onCustomViewHidden()
+    }
+
+    private fun endFullScreen() {
+        val left = fullScreen != null
         fullScreen = null
         fullScreenCallback = null
-        callback?.onCustomViewHidden()
+        // The WebView keeps the screen on for a video, but forgets to when it plays on after full screen, until the
+        // page is hidden and shown.
+        if (left) {
+            main.post {
+                if (!paused) {
+                    webView.onPause()
+                    webView.onResume()
+                }
+            }
+        }
     }
 
     /** What Back did to what the page had opened over itself. */
@@ -969,9 +988,6 @@ class BrowserHost(
             fullScreenCallback = callback
         }
 
-        override fun onHideCustomView() {
-            fullScreen = null
-            fullScreenCallback = null
-        }
+        override fun onHideCustomView() = endFullScreen()
     }
 }
