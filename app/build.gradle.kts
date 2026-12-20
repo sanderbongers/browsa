@@ -7,6 +7,13 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Signed only when all three variables are set, so CI and a fresh clone build an unsigned release.
+val releaseKeystoreFile = providers.environmentVariable("BROWSA_KEYSTORE_FILE")
+val releaseKeyAlias = providers.environmentVariable("BROWSA_KEY_ALIAS")
+val releaseKeystorePassword = providers.environmentVariable("BROWSA_KEYSTORE_PASSWORD")
+val hasReleaseSigning =
+    releaseKeystoreFile.isPresent && releaseKeyAlias.isPresent && releaseKeystorePassword.isPresent
+
 android {
     namespace = "rs.bonge.browsa"
     compileSdk {
@@ -22,8 +29,21 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = File(releaseKeystoreFile.get())
+                storePassword = releaseKeystorePassword.get()
+                keyAlias = releaseKeyAlias.get()
+                keyPassword = releaseKeystorePassword.get()
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
