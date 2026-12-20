@@ -23,7 +23,7 @@ A web browser for Android TV.
     </td>
     <td width="50%" valign="top">
       <a href="docs/screenshots/address.png"><img src="docs/screenshots/address.png"
-        alt="Three suggestions for “wiki” above the on-screen keyboard"></a><br>
+        alt="Two suggestions for “exa” above the on-screen keyboard"></a><br>
       Search the web, or pick a suggestion from your bookmarks and history.
     </td>
   </tr>
